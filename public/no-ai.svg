@@ -1,0 +1,11 @@
+<svg width="174" height="174" viewBox="0 0 174 174" fill="none" xmlns="http://www.w3.org/2000/svg">
+<rect width="174" height="174" rx="45" fill="#D9D9D9"/>
+<path d="M145.335 129.76H126.135V44H145.335V129.76Z" fill="black"/>
+<path d="M40.504 129.76H19L56.504 44H83.896L121.656 129.76H99.64L91.576 110.816H48.696L40.504 129.76ZM64.184 74.848L56.12 93.536H84.152L76.088 74.848L70.84 61.536H69.432L64.184 74.848Z" fill="black"/>
+<mask id="mask0_90_184" style="mask-type:alpha" maskUnits="userSpaceOnUse" x="0" y="0" width="174" height="174">
+<rect width="174" height="174" rx="45" fill="#D9D9D9"/>
+</mask>
+<g mask="url(#mask0_90_184)">
+<path d="M3.5 171L182 -7.5" stroke="#E12B2B" stroke-width="15"/>
+</g>
+</svg>

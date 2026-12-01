@@ -1,0 +1,151 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  color-scheme: dark;
+  --font-clash: "Clash Display", var(--font-geist-sans), sans-serif;
+  --font-cabinet: "Cabinet Grotesk", var(--font-inter), sans-serif;
+}
+
+/* Smooth scrolling is driven by Lenis (components/SmoothScroll.tsx); CSS
+   scroll-behavior: smooth would fight it on every frame. */
+html.lenis,
+html.lenis body {
+  height: auto;
+}
+.lenis:not(.lenis-autoToggle).lenis-stopped {
+  overflow: clip;
+}
+.lenis [data-lenis-prevent] {
+  overscroll-behavior: contain;
+}
+.lenis.lenis-smooth iframe {
+  pointer-events: none;
+}
+
+html, body {
+  background: #000000;
+  color: #f0f0f0;
+  min-height: 100%;
+}
+
+body {
+  font-family: var(--font-inter), system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+* { box-sizing: border-box; }
+
+/* ── Prose içi görsel düzeni ─────────────────────────────────────────── */
+
+/* Tek görsel → 16:9, article tam genişliği, kırpma yok */
+.prose p:has(> img:only-child) {
+  width: calc(100vw - 2rem); /* mobile: px-4 × 2 */
+  max-width: none !important;
+  margin-top: 1.5rem;
+  margin-bottom: 1.5rem;
+}
+.prose p:has(> img:only-child) img {
+  display: block;
+  width: 100% !important;
+  max-width: none !important;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  border-radius: 16px;
+  margin: 0;
+}
+
+/* İki yan yana görsel → article tam genişliği, kare oran, squircle köşe */
+.prose p:has(> img:first-child:nth-last-child(2)) {
+  display: flex;
+  gap: 1rem;
+  width: calc(100vw - 2rem); /* mobile: px-4 × 2 */
+  max-width: none !important;
+  margin-top: 1.5rem;
+  margin-bottom: 1.5rem;
+}
+.prose p:has(> img:first-child:nth-last-child(2)) img {
+  flex: 1;
+  min-width: 0;
+  max-width: none !important;
+  aspect-ratio: 1 / 1;
+  object-fit: cover;
+  border-radius: 16px;
+  margin: 0;
+  display: block;
+}
+
+/* Video → article tam genişliği, videonun kendi oranında (kırpma/zoom yok) */
+.prose video {
+  display: block !important;
+  width: calc(100vw - 2rem) !important;
+  max-width: none !important;
+  height: auto !important;
+  border-radius: 16px;
+  margin-top: 1.5rem;
+  margin-bottom: 1.5rem;
+  background: #000;
+}
+
+@media (min-width: 768px) {
+  .prose p:has(> img:only-child),
+  .prose p:has(> img:first-child:nth-last-child(2)) {
+    width: calc(100vw - 6rem); /* desktop: px-12 × 2 */
+  }
+
+  .prose video {
+    width: calc(100vw - 6rem) !important;
+  }
+}
+
+/* ─────────────────────────────────────────────────────────────────────── */
+
+/* ── Yükleme ekranı ──────────────────────────────────────────────────── */
+
+/* 150ms gecikme: hızlı açılan sayfalarda ekran hiç görünmez. */
+.loading-screen {
+  opacity: 0;
+  animation: loading-in 300ms ease-out 150ms forwards;
+}
+.loading-ring {
+  animation: loading-spin 1.1s linear infinite;
+}
+/* Translate is baked in so the tilt keeps the face centered. */
+.loading-face {
+  transform-origin: 50% 60%;
+  animation: loading-tilt 1.8s ease-in-out infinite;
+}
+
+@keyframes loading-in {
+  to { opacity: 1; }
+}
+@keyframes loading-spin {
+  to { transform: rotate(360deg); }
+}
+@keyframes loading-tilt {
+  0%, 100% { transform: translate(-50%, -50%) rotate(-8deg); }
+  50% { transform: translate(-50%, -50%) rotate(8deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .loading-ring { animation-duration: 3s; }
+  .loading-face { animation: none; transform: translate(-50%, -50%); }
+}
+
+/* ─────────────────────────────────────────────────────────────────────── */
+
+.liquid-glass {
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.14),
+    rgba(255, 255, 255, 0.04)
+  );
+  backdrop-filter: blur(24px) saturate(180%);
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  box-shadow:
+    inset 0 1px 1px rgba(255, 255, 255, 0.25),
+    inset 0 -1px 1px rgba(0, 0, 0, 0.25),
+    0 8px 32px rgba(0, 0, 0, 0.35);
+}
