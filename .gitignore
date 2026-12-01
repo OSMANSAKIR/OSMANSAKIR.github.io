@@ -1,0 +1,32 @@
+# Allow-list: only the files the site actually needs are tracked. The root
+# folder also holds design exports (card PNGs, SVGs, PDFs…) — they stay local.
+/*
+!/.gitignore
+!/.github/
+!/app/
+!/components/
+!/content/
+!/context/
+!/lib/
+!/public/
+!/next.config.mjs
+!/next-env.d.ts
+!/package.json
+!/package-lock.json
+!/postcss.config.mjs
+!/tailwind.config.ts
+!/tsconfig.json
+!/scripts/
+
+# Never publish design sources, anywhere in the tree.
+*.ai
+*.psd
+
+# Secrets / build output / OS junk
+.env*
+.next*
+out
+node_modules
+.DS_Store
+*.log
+*.tsbuildinfo
