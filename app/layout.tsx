@@ -29,6 +29,8 @@ export default function RootLayout({
           href="https://api.fontshare.com/v2/css?f[]=clash-display@700&f[]=cabinet-grotesk@500,600,700&display=swap"
           rel="stylesheet"
         />
+        {/* Umami: cookieless visitor analytics */}
+        <script defer src="https://cloud.umami.is/script.js" data-website-id="fb6e956f-6d8a-4559-aec0-f8617e752a14" />
       </head>
       <body className="bg-bg text-text-primary min-h-screen antialiased">
         <SmoothScroll />
