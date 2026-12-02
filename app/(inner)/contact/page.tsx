@@ -4,6 +4,9 @@ import { useLanguage } from "@/context/LanguageContext";
 import PageTitle from "@/components/PageTitle";
 import ContactForm from "@/components/ContactForm";
 import { typography } from "@/lib/typography";
+import { optimized } from "@/lib/images";
+
+const portrait = optimized("/osman-portrait.jpg");
 
 const BIO = {
   tr: "Merhaba! Ben Osman — Turing'de AI Safety & Alignment Specialist olarak büyük dil modellerinin insan değerleriyle uyumlu, güvenli ve doğru davranmasını sağlamak üzerine çalıştım. Ankara Üniversitesi Bilgisayar Mühendisliği (100% İngilizce) mezunuyum ve teknik geçmişimin yanında tasarımla da aktif olarak ilgileniyorum. Fikirleri somut ürünlere çevirmek, sıfırdan bir şey inşa etmek en sevdiğim şey; AI güvenliği, oyun teorisi, davranışsal deneyler ve yorumlanabilirlik araştırmaları benim en çok kafayı taktığım alanlar arasında.",
@@ -33,7 +36,9 @@ export default function ContactPage() {
       <div className="mt-12 md:mt-20 grid grid-cols-1 md:grid-cols-2 gap-8 md:gap-14 items-start">
         <div className="order-2 md:order-1 justify-self-start">
           <img
-            src="/osman-portrait.jpg"
+            src={portrait.src}
+            srcSet={portrait.srcSet}
+            sizes="384px"
             alt={name}
             className="w-56 h-56 sm:w-72 sm:h-72 md:w-80 md:h-80 lg:w-96 lg:h-96 object-cover overflow-hidden"
             style={{

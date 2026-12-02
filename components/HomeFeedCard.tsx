@@ -47,7 +47,7 @@ export default function HomeFeedCard({
           backgroundColor: color,
         }}
       >
-        {image && <FadeImage src={image} priority={priority} className="w-full h-full object-cover" />}
+        {image && <FadeImage src={image} priority={priority} sizes="(min-width: 1024px) 25vw, (min-width: 640px) 50vw, 100vw" className="w-full h-full object-cover" />}
       </Link>
       <div className="mt-2">
         <Link
