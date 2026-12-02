@@ -61,7 +61,6 @@ const translations: Record<Lang, Translations> = {
       location: "Ankara, Türkiye",
       linkedin: "LinkedIn",
       github: "GitHub",
-      instagram: "Instagram",
     },
     demos: {
       title: "Demolar",
@@ -129,7 +128,6 @@ const translations: Record<Lang, Translations> = {
       location: "Ankara, Turkey",
       linkedin: "LinkedIn",
       github: "GitHub",
-      instagram: "Instagram",
     },
     demos: {
       title: "Demos",
