@@ -18,7 +18,6 @@ const CHROMA_LO = 0.55; // blue channel = base * CHROMA_LO
 const SOCIAL_LINKS = [
   { label: "GitHub", href: "https://github.com/OSMANSAKIR" },
   { label: "LinkedIn", href: "https://www.linkedin.com/in/osman-sakir/" },
-  { label: "Instagram", href: "https://www.instagram.com/osmaansakr" },
 ];
 
 export default function Footer() {
