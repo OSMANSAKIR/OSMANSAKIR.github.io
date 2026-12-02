@@ -227,12 +227,7 @@ function FanCard({ card, assets, index, hovered, setHovered, reduced }: CardProp
             displacement filter, so the light overlays below stay crisp/stable. */}
         <div
           className="absolute inset-0"
-          style={{
-            filter: filterActive ? `url(#${filterId})` : undefined,
-            // Inline blur of the default art, visible until the real PNGs arrive.
-            backgroundImage: blurredImg.blur ? `url(${blurredImg.blur})` : undefined,
-            backgroundSize: "100% 100%",
-          }}
+          style={{ filter: filterActive ? `url(#${filterId})` : undefined }}
         >
           {/* Sharp version — revealed underneath as the blur fades out on hover */}
           <img
