@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { typography } from "@/lib/typography";
+import { optimized } from "@/lib/images";
 
 const THUMB_WIDTH = "clamp(96px, 9vw, 150px)";
 
@@ -46,7 +47,9 @@ export default function SquareFeedCard({
         {icon}
         {!icon && image && (
           <img
-            src={image}
+            src={optimized(image).src}
+            srcSet={optimized(image).srcSet}
+            sizes="150px"
             alt=""
             className="w-full h-full object-contain"
             draggable={false}

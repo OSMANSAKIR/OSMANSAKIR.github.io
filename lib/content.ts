@@ -1,6 +1,7 @@
 import fs from "fs";
 import path from "path";
 import matter from "gray-matter";
+import { optimized } from "./images";
 
 export type ContentType = "blog" | "projects" | "experience";
 export type ContentKind = "snapshot" | "case-study";
@@ -106,12 +107,18 @@ export async function getContentBySlug(
   return { ...toMeta(type, slug, data), html };
 }
 
-// Load-performance hints for media inside article bodies. Pixels are never
-// touched — images only start downloading as the reader approaches them and
-// decode off the main thread, so scrolling doesn't stutter on big files.
+// Load-performance hints for media inside article bodies. Images point at
+// the resized WebP copies (lib/images.ts), only start downloading as the
+// reader approaches them and decode off the main thread.
 // Videos fetch just their metadata until the reader presses play.
 function withMediaHints(html: string): string {
   return html
+    .replace(/<img src="([^"]+)"/g, (tag, src) => {
+      const img = optimized(decodeURI(src));
+      return img.srcSet
+        ? `<img src="${encodeURI(img.src)}" srcset="${img.srcSet}" sizes="(min-width: 768px) 50vw, 100vw"`
+        : tag;
+    })
     .replace(/<img(?![^>]*\bloading=)/g, '<img loading="lazy" decoding="async"')
     .replace(/<video(?![^>]*\bpreload=)/g, '<video preload="metadata" playsinline');
 }

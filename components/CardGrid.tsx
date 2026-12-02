@@ -11,6 +11,7 @@ import {
 } from "react";
 import { useLanguage } from "@/context/LanguageContext";
 import { useWobble } from "@/lib/useWobble";
+import { optimized } from "@/lib/images";
 
 // Every card has TR and EN art variants (labels are baked into the PNGs).
 // `assets[lang]` picks the right portrait fan art + landscape mobile banner.
@@ -166,6 +167,9 @@ function FanCard({ card, assets, index, hovered, setHovered, reduced }: CardProp
   // Liquid wobble: a unique SVG filter per card whose displacement scale is
   // eased in/out on hover (see useWobble; CSS can't transition filter attrs).
   const filterId = `card-wobble-${index}`;
+  const sharpImg = optimized(assets.src);
+  const clearImg = optimized(assets.clearSrc);
+  const blurredImg = optimized(assets.blurredSrc);
   const { dispRef, filterActive } = useWobble(isHovered, WOBBLE_MAX, WOBBLE_EASE, reduced);
 
   let rotate = card.angle;
@@ -223,11 +227,18 @@ function FanCard({ card, assets, index, hovered, setHovered, reduced }: CardProp
             displacement filter, so the light overlays below stay crisp/stable. */}
         <div
           className="absolute inset-0"
-          style={{ filter: filterActive ? `url(#${filterId})` : undefined }}
+          style={{
+            filter: filterActive ? `url(#${filterId})` : undefined,
+            // Inline blur of the default art, visible until the real PNGs arrive.
+            backgroundImage: blurredImg.blur ? `url(${blurredImg.blur})` : undefined,
+            backgroundSize: "100% 100%",
+          }}
         >
           {/* Sharp version — revealed underneath as the blur fades out on hover */}
           <img
-            src={assets.src}
+            src={sharpImg.src}
+            srcSet={sharpImg.srcSet}
+            sizes={`${CARD_W}px`}
             alt=""
             width={CARD_W}
             height={CARD_H}
@@ -243,7 +254,9 @@ function FanCard({ card, assets, index, hovered, setHovered, reduced }: CardProp
 
           {/* Clear/in-focus version — revealed only inside a circular mask that follows the cursor */}
           <img
-            src={assets.clearSrc}
+            src={clearImg.src}
+            srcSet={clearImg.srcSet}
+            sizes={`${CARD_W}px`}
             alt=""
             width={CARD_W}
             height={CARD_H}
@@ -259,7 +272,9 @@ function FanCard({ card, assets, index, hovered, setHovered, reduced }: CardProp
 
           {/* Blurred version — default state, fades out smoothly on hover */}
           <img
-            src={assets.blurredSrc}
+            src={blurredImg.src}
+            srcSet={blurredImg.srcSet}
+            sizes={`${CARD_W}px`}
             alt=""
             width={CARD_W}
             height={CARD_H}
@@ -378,16 +393,22 @@ export default function CardGrid() {
     return (
       <div className="flex flex-col gap-3 px-4">
         {CARDS.map((card) => {
-          const src = card.assets[lang].mobileSrc;
+          const img = optimized(card.assets[lang].mobileSrc);
           return (
             <Link
               key={card.href}
               href={card.href}
               aria-label={t(card.labelKey) as string}
               className="block w-full rounded-[20px] overflow-hidden active:opacity-80 transition-opacity"
+              style={{
+                backgroundImage: img.blur ? `url(${img.blur})` : undefined,
+                backgroundSize: "100% 100%",
+              }}
             >
               <img
-                src={src}
+                src={img.src}
+                srcSet={img.srcSet}
+                sizes="100vw"
                 alt={t(card.labelKey) as string}
                 className="block w-full h-auto"
                 style={{ aspectRatio: "1771 / 371" }}

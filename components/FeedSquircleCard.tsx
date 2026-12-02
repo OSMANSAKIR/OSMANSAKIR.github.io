@@ -52,7 +52,7 @@ export default function FeedSquircleCard({
         }}
       >
         {image && (
-          <FadeImage src={image} priority={priority} className="w-full h-full object-cover" />
+          <FadeImage src={image} priority={priority} sizes="(min-width: 640px) 50vw, 100vw" className="w-full h-full object-cover" />
         )}
       </div>
       <div className="mt-3">
