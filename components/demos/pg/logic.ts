@@ -14,7 +14,7 @@ export type BotType = "conditional" | "freeRider" | "altruist";
 
 export const BOT_TYPES: Record<BotType, { name: { tr: string; en: string }; how: { tr: string; en: string } }> = {
   conditional: {
-    name: { tr: "Koşullu işbirlikçi", en: "Conditional cooperator" },
+    name: { tr: "Koşullu iş birlikçi", en: "Conditional cooperator" },
     how: {
       tr: "Diğerleri ne kadar koyuyorsa ona yakın koyar, hep biraz daha azını. Deneylerde insanların yaklaşık yarısı böyle davranır.",
       en: "Gives roughly what the others gave last round, always a little less. About half of people behave like this in experiments.",

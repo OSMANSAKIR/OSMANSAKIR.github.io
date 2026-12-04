@@ -72,13 +72,13 @@ const translations: Record<Lang, Translations> = {
       comingSoonBadge: "yakında",
       pd: {
         title: "Mahkumun İkilemi",
-        desc: "İki oyuncu aynı anda işbirliği mi ihanet mi seçer? Oyun teorisinin en klasik deneyi.",
+        desc: "İki oyuncu aynı anda iş birliği mi ihanet mi seçer? Oyun teorisinin en klasik deneyi.",
         tags: ["Oyun Teorisi", "Strateji", "Nash Dengesi"],
       },
       pg: {
         title: "Kamu Malı Oyunu",
         desc: "Ortak kavanoza ne kadar koyarsın? Herkesin kazandığı ama kimsenin tek başına koymak istemediği bir ikilem.",
-        tags: ["Davranışsal Ekonomi", "İşbirliği", "Bedavacılık"],
+        tags: ["Davranışsal Ekonomi", "İş Birliği", "Bedavacılık"],
       },
     },
   },

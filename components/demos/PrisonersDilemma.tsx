@@ -7,6 +7,7 @@ import type { Mood } from "@/components/demos/noir/Person";
 import { GameButton, MoveTag, OverCard, Scoreboard, Stage } from "@/components/demos/noir/Stage";
 import { NOIR } from "@/components/demos/noir/theme";
 import Scene from "@/components/demos/pd/Scene";
+import Debrief from "@/components/demos/noir/Debrief";
 import PdDistribution from "@/components/demos/pd/PdDistribution";
 import { metricOf } from "@/components/demos/pd/distribution";
 import {
@@ -18,6 +19,8 @@ import {
   type Round,
   type StrategyId,
 } from "@/components/demos/pd/strategies";
+
+type Stats = { rounds: number; youSilent: number; oppSilent: number; you: number; opp: number; avg: number; strat: string };
 
 // The game has no announced length (see gameEndsAfter): the "shadow of the
 // future" is what makes cooperation worthwhile in the iterated dilemma.
@@ -31,7 +34,7 @@ const T = {
     round: "Tur",
     unknownEnd: "Sorgunun ne zaman biteceği belli değil",
     silent: "Sessiz kal",
-    silentSub: "işbirliği",
+    silentSub: "iş birliği",
     confess: "İtiraf et",
     confessSub: "ihanet",
     saidSilent: "Sustu",
@@ -46,6 +49,17 @@ const T = {
       "İkiniz de susarsanız 1'er yıl, ikiniz de itiraf ederseniz 2'şer yıl ceza alırsınız. Biri itiraf edip diğeri susarsa itiraf eden serbest kalır, susan 3 yıl yatar. Rakip klasik stratejilerden birini oynuyor; amaç en az cezayla çıkmak.",
     history: "Turlar",
     rounds: (n: number) => `${n} tur sürdü`,
+    debrief: (s: Stats): [string, string, string] => [
+      `Sorgu ${s.rounds} tur sürdü. ${s.youSilent} kez sustun, ${s.rounds - s.youSilent} kez itiraf ettin; rakibin (${s.strat}) ${s.oppSilent} kez sustu. Toplamda sen ${s.you} yıl, rakibin ${s.opp} yıl ceza aldı.`,
+      "Tek bir turda itiraf etmek her zaman daha kârlı: rakip susarsa serbest kalırsın, o da itiraf ederse 3 yerine 2 yıl yatarsın. Ama ikiniz de böyle düşünürseniz 2'şer yıl yatarsınız, oysa ikiniz de sussaydınız 1'er yıl yatacaktınız. Bireysel olarak mantıklı olan seçim, ikinizi birden kötü bir sonuca götürüyor. Oyunun ne zaman biteceğinin belli olmaması burada devreye giriyor: bugünkü ihanetin bedelini yarın misillemeyle ödeyebileceğini bildiğin için iş birliği akılcı hâle geliyor (\"geleceğin gölgesi\").",
+      `Tur başına ortalama ${s.avg.toFixed(2)} yıl ceza aldın. ${
+        s.avg <= 1.3
+          ? "Bu 1 yıla yakın, yani rakibinle büyük ölçüde iş birliği kurabilmişsin."
+          : s.avg >= 1.7
+            ? "Bu 1 yıldan epey yüksek; karşılıklı ihanet döngüsüne girmiş ya da sömürülmüş olabilirsin."
+            : "İş birliği ile ihanet arasında gidip gelmişsiniz."
+      } Burada amaç rakibi yenmek değil, kendi cezanı düşürmek. Axelrod'un ünlü turnuvalarında birinci olan Kısasa Kısas, hiçbir maçı rakibinden daha az cezayla bitirmedi ama ortalamada en iyi sonucu aldı. Aşağıdaki dağılımda diğer oyuncularla karşılaştırabilirsin.`,
+    ],
   },
   en: {
     you: "You",
@@ -69,6 +83,17 @@ const T = {
       "If you both stay silent you each get 1 year; if you both confess, 2 years each. If one confesses and the other stays silent, the confessor walks free and the silent one serves 3 years. Your opponent plays one of the classic strategies; aim for the shortest sentence.",
     history: "Rounds",
     rounds: (n: number) => `Lasted ${n} rounds`,
+    debrief: (s: Stats): [string, string, string] => [
+      `The interrogation lasted ${s.rounds} rounds. You stayed silent ${s.youSilent} times and confessed ${s.rounds - s.youSilent} times; your opponent (${s.strat}) stayed silent ${s.oppSilent} times. In total you got ${s.you} years and your opponent ${s.opp}.`,
+      "In any single round, confessing always pays more: if your opponent stays silent you walk free, and if they confess too you serve 2 years instead of 3. But if you both reason that way you each serve 2 years, while staying silent would have cost you 1 each. The individually rational choice drags you both to a worse outcome. Not knowing when the game ends is what changes this: since betrayal today can be punished tomorrow, cooperation becomes the rational choice (the \"shadow of the future\").",
+      `You averaged ${s.avg.toFixed(2)} years per round. ${
+        s.avg <= 1.3
+          ? "That is close to 1 year, so you largely managed to cooperate with your opponent."
+          : s.avg >= 1.7
+            ? "That is well above 1 year; you probably got stuck in mutual betrayal or were exploited."
+            : "You went back and forth between cooperation and betrayal."
+      } The goal here is not to beat your opponent but to keep your own sentence low. In Axelrod's famous tournaments, the winner Tit for Tat never finished a single match with a lighter sentence than its opponent, yet it scored best on average. Compare yourself with other players in the distribution below.`,
+    ],
   },
 };
 
@@ -222,6 +247,19 @@ export default function PrisonersDilemma() {
         </motion.div>
       )}
 
+      {phase === "over" && (
+        <Debrief
+          sections={tx.debrief({
+            rounds: history.length,
+            youSilent: history.filter((r) => r.you === "C").length,
+            oppSilent: history.filter((r) => r.opp === "C").length,
+            you: totals[0],
+            opp: totals[1],
+            avg: metricOf(history),
+            strat: strat.name[lang],
+          })}
+        />
+      )}
       {phase === "over" && <PdDistribution value={metricOf(history)} />}
 
       <p className="mt-5 text-sm text-white/50 leading-relaxed">{tx.rules}</p>

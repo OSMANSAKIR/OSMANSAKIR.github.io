@@ -10,7 +10,7 @@ draft: false
 
 # About the Project
 
-This work is a cover concept design prepared for **Cansu Doğan**, with a focus on the journal Nature.
+This work is a cover concept design with a focus on the journal Nature.
 
 The core idea of the work is that biological signals which look independent and scattered become a meaningful whole once the connections between them are revealed.
 

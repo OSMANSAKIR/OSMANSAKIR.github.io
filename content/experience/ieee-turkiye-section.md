@@ -34,6 +34,6 @@ Bunlara ek olarak:
 
 - Farklı bölge sorumlularıyla haftalık koordinasyon toplantıları düzenledim; ulusal etkinlik takviminin oluşturulmasına katkı sağladım.
 - İç Anadolu'daki her bir kola özel etkinlik ve destek programları geliştirdim.
-- Yeni kardeş kol eşleştirmelerinin sağlıklı bir zeminde başlaması için mentörlük yaptım.
+- Yeni kardeş kol eşleştirmelerinin sağlıklı bir zeminde başlaması için mentorluk yaptım.
 
 Bu görev bana Türkiye çapında bir gençlik ağının nasıl işlediğini içeriden görme fırsatı verdi ve ulusal ölçekli bir organizasyonun operasyonel dinamiklerini anlamamı sağladı.

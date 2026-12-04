@@ -20,7 +20,7 @@ Büyük dil modelleri ve multimodal bir AI modeli (Microsoft Copilot) için davr
 - Adversarial ve multimodal senaryolarda politika-uyumlu asistan yanıtları üretilmesini güvence altına alıyorum.
 
 ### AI Training Specialist — LLM Fine-tuning & Alignment
-*Sep 2025 – Nov 2025*
+*Eylül 2025 – Kasım 2025*
 
 Büyük dil modelinin supervised fine-tuning sürecine katkıda bulundum.
 
