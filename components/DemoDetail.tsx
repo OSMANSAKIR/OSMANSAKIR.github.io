@@ -9,8 +9,8 @@ import PublicGoods from "@/components/demos/PublicGoods";
 import SquirrelTree from "@/components/demos/SquirrelTree";
 import { typography } from "@/lib/typography";
 
-export default function DemoDetail({ slug }: { slug: string }) {
-  const { t } = useLanguage();
+export default function DemoDetail({ slug, story }: { slug: string; story: { tr: string; en: string | null } | null }) {
+  const { lang, t } = useLanguage();
   // Drafts open only on the local dev server (they're never exported).
   const pool = process.env.NODE_ENV === "production" ? demosList : allDemos;
   const demo = pool.find((d) => d.slug === slug);
@@ -45,6 +45,12 @@ export default function DemoDetail({ slug }: { slug: string }) {
         {demo.component === "pg" && <PublicGoods />}
         {demo.component === "sq" && <SquirrelTree />}
       </div>
+      {story && (
+        <div
+          className="prose prose-invert mt-12 md:mt-16 border-t border-white/10 pt-6 md:pt-10 max-w-full md:max-w-[calc(50vw-3rem)] prose-headings:font-cabinet prose-headings:font-semibold prose-p:font-sans prose-p:text-[clamp(15px,1.4vw,18px)] prose-p:text-white/80"
+          dangerouslySetInnerHTML={{ __html: lang === "en" && story.en ? story.en : story.tr }}
+        />
+      )}
     </article>
   );
 }

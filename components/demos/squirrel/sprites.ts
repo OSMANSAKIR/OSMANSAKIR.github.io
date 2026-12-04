@@ -242,6 +242,49 @@ const CLIMB_2 = [
 
 export const SQUIRREL_CLIMB: string[][] = [CLIMB_1, CLIMB_2];
 
+// 31×16 flying-squirrel glide, facing RIGHT: limbs out to the corners of the
+// skin flaps (the far one shaded above the body, the near one lit below), tail
+// trailing flat. Frame 2 is the flaps billowing. Centre on (15, 8).
+const GLIDE_1 = [
+".......oo..............o.......",
+  "........od...........o.oo......",
+  "........odo........ooo.odo.....",
+  "........orrooo..ooorroordooo...",
+  ".ooooooodddrrroorrrddorllrrro..",
+  "ohhhhhhhodlllllllllldorlrkWrro.",
+  "olllllllrrrrrrrrrrrrrorrrrkkrrk",
+  "orrrrrorrrrrrrrrrrrrorrrwwwwoo.",
+  ".ooooorrrrrrrrrrrrrrrowwwwoo...",
+  "......orrrddddddddddrrrro......",
+  "......olllllllllllllllllo......",
+  "......olllllooooooolllllo......",
+  "......ollloo.......oolllo......",
+  "......odoo...........oodo......",
+  "......od...............do......",
+  ".....oo.................oo.....",
+];
+
+const GLIDE_2 = [
+  "...............................",
+  ".......oo..............o.......",
+  "........od...........o.oo......",
+  "........odo........ooo.odo.....",
+  "....o...orrooo..ooorroordooo...",
+  "oooohoooodlllloolllldorllrrro..",
+  "olllllllrrrrrrrrrrrrrorlrkWrro.",
+  "olllllorrrrrrrrrrrrrrorrrrkkrrk",
+  "oooororrrrrrrrrrrrrrorrrwwwwoo.",
+  "....o.orrrddddddddddrowwwwoo...",
+  "......olllllooooooolllllo......",
+  "......ollloo.......oolllo......",
+  "......odoo...........oodo......",
+  "......od...............do......",
+  ".....oo.................oo.....",
+  "...............................",
+];
+
+export const SQUIRREL_GLIDE: string[][] = [GLIDE_1, GLIDE_2];
+
 // 7×9 hazelnut; hang it by its stem at (3, 0).
 export const NUT: string[] = [
   "...G...",
@@ -972,7 +1015,9 @@ export const DRESS_PAD = 6;
 
 // Per frame: where a hat's brim centre sits (head) and the front of the throat (neck).
 // `front` is a frame rect [x, y, w, h] redrawn over the neck item (arms holding the nut).
-type Slots = { head: [number, number]; neck: [number, number]; front?: [number, number, number, number] };
+// `turn`: the head points up (climbing), so the hat is turned a quarter left to lie
+// back along the skull; its brim then runs down column head[0].
+type Slots = { head: [number, number]; neck: [number, number]; front?: [number, number, number, number]; turn?: true };
 const SLOTS = new Map<string[], Slots>([
   [IDLE_A, { head: [16, 3], neck: [17, 8] }],
   [IDLE_B, { head: [16, 4], neck: [17, 9] }],
@@ -981,8 +1026,10 @@ const SLOTS = new Map<string[], Slots>([
   [RUN_3, { head: [16, 5], neck: [18, 10] }],
   [RUN_4, { head: [16, 4], neck: [18, 9] }],
   [HAPPY, { head: [16, 3], neck: [14, 7], front: [12, 9, 8, 2] }],
-  [CLIMB_1, { head: [5, 2], neck: [13, 6] }],
-  [CLIMB_2, { head: [5, 3], neck: [13, 7] }],
+  [CLIMB_1, { head: [7, 3], neck: [13, 6], turn: true }],
+  [CLIMB_2, { head: [7, 4], neck: [13, 7], turn: true }],
+  [GLIDE_1, { head: [25, 3], neck: [27, 8] }],
+  [GLIDE_2, { head: [25, 4], neck: [27, 9] }],
 ]);
 
 function paint(rows: string[], color: (ch: string) => string | undefined): HTMLCanvasElement {
@@ -1012,6 +1059,46 @@ export function bake(rows: string[]): HTMLCanvasElement {
   return c;
 }
 
+// ---------------------------------------------------------------------------
+// Coats. Every squirrel frame is drawn in the red coat's fur chars; a coat
+// swaps those six colours when the frame is baked. One is rolled per run.
+
+const FUR = "odrlhw";
+type FurChar = "o" | "d" | "r" | "l" | "h" | "w";
+export type CoatKey = "red" | "white" | "black" | "grey" | "brown" | "tan" | "chocolate" | "gold";
+export type Coat = { key: CoatKey } & Record<FurChar, string>;
+
+export const COATS: Coat[] = [
+  { key: "red", o: PALETTE.o, d: PALETTE.d, r: PALETTE.r, l: PALETTE.l, h: PALETTE.h, w: PALETTE.w },
+  { key: "white", o: "#4a4048", d: "#a8a2ac", r: "#d9d5da", l: "#eeebee", h: "#ffffff", w: "#fff9ee" },
+  { key: "black", o: "#08070a", d: "#1a191f", r: "#2b2a32", l: "#45434e", h: "#6c6878", w: "#55525d" },
+  { key: "grey", o: "#25252e", d: "#5a5c69", r: "#878a98", l: "#adb0bc", h: "#d3d5dd", w: "#efebe3" },
+  { key: "brown", o: "#2b190e", d: "#5c381c", r: "#84542b", l: "#a8733e", h: "#c99a62", w: "#ecd9b8" },
+  { key: "tan", o: "#3a2614", d: "#92673a", r: "#ba8d56", l: "#d5ac72", h: "#ecd09c", w: "#f8eed9" },
+  { key: "chocolate", o: "#140a05", d: "#341c0e", r: "#502e18", l: "#714528", h: "#93623d", w: "#c4a37f" },
+  { key: "gold", o: "#5a3606", d: "#c3830f", r: "#eeb227", l: "#ffd447", h: "#fff2a3", w: "#fff8d6" },
+];
+export const GOLD_COAT_CHANCE = 0.02;
+
+/** One coat per run: the golden one is rare, the rest equally likely. */
+export function pickCoat(rand: () => number): Coat {
+  if (rand() < GOLD_COAT_CHANCE) return COATS.at(-1)!;
+  return COATS[Math.floor(rand() * (COATS.length - 1))];
+}
+
+const coatCache = new Map<string, WeakMap<string[], HTMLCanvasElement>>();
+
+/** `bake` with the coat's colours for the fur chars in `chars` (all six by default). */
+export function bakeCoat(rows: string[], coat: Coat, chars = FUR): HTMLCanvasElement {
+  if (coat.key === "red") return bake(rows);
+  const key = coat.key + chars;
+  let byRows = coatCache.get(key);
+  if (!byRows) coatCache.set(key, (byRows = new WeakMap()));
+  let c = byRows.get(rows);
+  if (!c) byRows.set(rows, (c = paint(rows, (ch) => (chars.includes(ch) ? coat[ch as FurChar] : PALETTE[ch]))));
+  return c;
+}
+
 const tinted = new Map<string, HTMLCanvasElement>();
 function tint(wear: Wear, rows: string[], key: string): HTMLCanvasElement {
   let c = tinted.get(key);
@@ -1029,9 +1116,9 @@ export function bakeIcon(wear: Wear): HTMLCanvasElement {
 
 const dressCache = new WeakMap<string[], Map<string, HTMLCanvasElement>>();
 
-/** Squirrel frame + worn accessories in one canvas of size (w + 2*DRESS_PAD) × (h + 2*DRESS_PAD), the frame drawn at (DRESS_PAD, DRESS_PAD). Cached per frame×outfit. */
-export function dressed(frame: string[], outfit: Outfit): HTMLCanvasElement {
-  const key = [outfit.head, outfit.neck].map((w) => (w ? `${w.kind}:${w.variant}` : "")).join("|");
+/** Squirrel frame + worn accessories in one canvas of size (w + 2*DRESS_PAD) × (h + 2*DRESS_PAD), the frame drawn at (DRESS_PAD, DRESS_PAD). Cached per frame×outfit×coat. */
+export function dressed(frame: string[], outfit: Outfit, coat: Coat): HTMLCanvasElement {
+  const key = coat.key + "|" + [outfit.head, outfit.neck].map((w) => (w ? `${w.kind}:${w.variant}` : "")).join("|");
   let byOutfit = dressCache.get(frame);
   if (!byOutfit) dressCache.set(frame, (byOutfit = new Map()));
   let c = byOutfit.get(key);
@@ -1040,17 +1127,237 @@ export function dressed(frame: string[], outfit: Outfit): HTMLCanvasElement {
   c.width = (frame[0]?.length ?? 0) + 2 * DRESS_PAD;
   c.height = frame.length + 2 * DRESS_PAD;
   const g = c.getContext("2d")!;
-  g.drawImage(bake(frame), DRESS_PAD, DRESS_PAD);
+  g.imageSmoothingEnabled = false;
+  const body = bakeCoat(frame, coat);
+  g.drawImage(body, DRESS_PAD, DRESS_PAD);
   const slots = SLOTS.get(frame); // unknown frames come back undressed
   for (const wear of slots ? [outfit.neck, outfit.head] : []) {
     if (!wear) continue;
     const { rows, at } = WORN[wear.kind];
     const slot = WEARABLES[wear.kind].slot;
     const [x, y] = slots![slot];
-    g.drawImage(tint(wear, rows, `${wear.kind}:${wear.variant}`), DRESS_PAD + x - at[0], DRESS_PAD + y - at[1]);
+    const img = tint(wear, rows, `${wear.kind}:${wear.variant}`);
+    if (slot === "head" && slots!.turn) {
+      g.save();
+      g.translate(DRESS_PAD + x, DRESS_PAD + y);
+      g.rotate(-Math.PI / 2);
+      g.drawImage(img, -at[0], -at[1]);
+      g.restore();
+    } else g.drawImage(img, DRESS_PAD + x - at[0], DRESS_PAD + y - at[1]);
     const f = slot === "neck" && slots!.front;
-    if (f) g.drawImage(bake(frame), f[0], f[1], f[2], f[3], DRESS_PAD + f[0], DRESS_PAD + f[1], f[2], f[3]);
+    if (f) g.drawImage(body, f[0], f[1], f[2], f[3], DRESS_PAD + f[0], DRESS_PAD + f[1], f[2], f[3]);
   }
   byOutfit.set(key, c);
+  return c;
+}
+
+// ---------------------------------------------------------------------------
+// The HUD portrait: a 48×48 front-facing bust, traced from a drawing Osman
+// supplied and mirrored left to right. Coat, outfit and a blink are composed
+// into one cached canvas.
+
+export const PORTRAIT_SIZE = 48;
+const PORTRAIT_EARS = 11; // rows 0..10 are only ears, redrawn over hats so they poke out
+
+const PORTRAIT: string[] = [
+  "................................................",
+  ".........dd.....................................",
+  ".........ddd..................d.................",
+  "........ddddo.................dd................",
+  "........ddolo................ddoo...............",
+  "........ddodod..............dodlo...............",
+  "........doddloo.............dodlod..............",
+  "........dodorlo.............dodrlo..............",
+  "........ddddorlo...........dodrrlo..............",
+  ".........dldorlod..........dodrrlod.............",
+  ".........dlldorlo.........doddrrrlo.............",
+  "........ollldorrlo..oooooooodddrrlo.............",
+  "........ollddorrloooddrrrrllooodrro.............",
+  "........ollddorrrrdrrrrrrrrrrlloddo.............",
+  "........olddoodrrrrrrrrrrrrlrrrlood.............",
+  ".......dorldororrrrrrrlrlrlllrlrllod............",
+  ".........orooorrrrrrrrrrrlllrllrrrlo............",
+  ".........orroorrrrddddrrrrrrlrlrrddo............",
+  ".........odrorrrrhwwwhdrrrrrrlrrdhwho...........",
+  ".........dodrrrrhwwwwwhdrrrrrrrrrwwwo...........",
+  "..........odrrrhwhkkkhwhrrrrrrrrhwkkh...........",
+  ".........dodrrrhlkkWWkwhrrrrrrrrhkWkkk..........",
+  ".........odddrrhkkkyWkkwrrrrrrrrhkyWkk..........",
+  ".........oddrrrhkkkkkkkwhrrrrrrrhkkkkk..........",
+  ".........odddrrhkkkkkkkwhrrrrddrrkkkkk..........",
+  ".........oddrdrhkrrkkkkhhrrdddddrkkrkh..........",
+  "........oddrdrrrhooooohrrrdrrrrrrroohro.........",
+  ".......oddrrrrhrrhhhhhrrrrhhrrrhhhrhrrroddddd...",
+  ".......oddrrlhhhrrrrrrrrhwwwdrrrrwhrrdddd..d....",
+  ".......dodllhhhddddddddddwwwooddowwddhhhod......",
+  "......doddlhhhhhhhhhhhhwwwwwwdoowwhhhdddddddd...",
+  "......ododllhhhhhhhhhdodwwwwwwdwwwwddhhhoddddd..",
+  ".......doddllhhhhhdddwhohwwwwhdhwwdwwdddddddd...",
+  "........odddllhhddwwwwwhooooowwoodwwwwlodddd....",
+  ".........odddllwwwwwwwwwooooWWWohwwwwhod..ddd...",
+  "..........oddrhhhwwwwwwwwoddoooowwwhhod....d....",
+  "...........oorrrhhhwwwwwwworrrowwhhrod..........",
+  "...........dooorrrhhhhwwwwwooowwhrood...........",
+  "...........oddoooodrhhhhdwwwwwdhoodd............",
+  ".........doddddddddddhhhhdddddhdddod............",
+  ".........oddrdrddddhhhhhhhhhhhhhddlo............",
+  ".........odrdrrrrdhhhwhwhhhhhhwwhhro............",
+  "........odddrrrrrrrhwwwhwhhwhwwwwrrlo...........",
+  ".......doddrrrrrrhhwwwwwwwwwwhwwwwrrod..........",
+  "......doddrrrrrrrrwhwwwwwwwhwwhwwhwrlo..........",
+  "......dodddrrrrrrrhwwwwwwwwwhwwwwdrrrod.........",
+  "......odddrrrrrrdrhhwwwwwwwwwwwwwhdrrdo.........",
+  "......odddrdrrrrddrrhwwwwwwwwwwwwhdrrdo.........",
+];
+
+// Closed eyes: fur with a lid line, over the open ones (" " keeps the portrait).
+const PORTRAIT_BLINK = {
+  at: [16, 20],
+  rows: [
+    "  rrr             rr  ",
+    " rrrrr           rrrrr",
+    "ddddddd          ddddd",
+    "kkkkkkk          kkkkk",
+    "rrrrrrr          rrrrr",
+    "r  rrrr          rr r ",
+  ],
+};
+
+// Brim bottom-centre for hats, collar top-centre for neck items.
+const PORTRAIT_SLOTS = { head: [23, 12], neck: [23, 38] } as const;
+
+const PORTRAIT_WORN: Record<WearKind, { rows: string[]; at: [number, number] }> = {
+  tophat: {
+    at: [7, 12],
+    rows: [
+      "...oooooooo...",
+      "...oAAAAAABo..",
+      "...oAAAAAABo..",
+      "...oAAAAAABo..",
+      "...oAAAAAABo..",
+      "...oAAAAAABo..",
+      "...oAAAAAABo..",
+      "...oCCCCCCCo..",
+      "...oCCCCCCCo..",
+      "...oAAAAAABo..",
+      ".oooAAAAAABooo",
+      "oAAAAAAAAAAABo",
+      "oooooooooooooo",
+    ],
+  },
+  beanie: {
+    at: [9, 10],
+    rows: [
+      "......ooooooo......",
+      ".....oCCCCCCCo.....",
+      ".....oCCCCCCCo.....",
+      "......ooooooo......",
+      "....ooAAAAAAAoo....",
+      "..ooAAAAAAAAAAABoo.",
+      ".oAAAAAAAAAAAAAABo.",
+      "oAAAAAAAAAAAAAAAABo",
+      "oAAAAAAAAAAAAAAAABo",
+      "oCBCBCBCBCBCBCBCBCo",
+      "ooooooooooooooooooo",
+    ],
+  },
+  tie: {
+    at: [3, 0],
+    rows: [
+      "ooooooo",
+      "oAAAABo",
+      ".oAABo.",
+      "..oBo..",
+      ".oAACo.",
+      ".oACAo.",
+      "oACAABo",
+      "oCAACBo",
+      "oAACABo",
+      "oACAABo",
+      ".oCABo.",
+      "..oBo..",
+      "...o...",
+    ],
+  },
+  scarf: {
+    at: [12, 0],
+    rows: [
+      "ooooooooooooooooooooooooo",
+      "oAACCAACCAACCAACCAACCAABo",
+      "oAACCAACCAACCAACCAACCAABo",
+      "oBBBBBBBBBBBBBBBBBBBBBBBo",
+      ".oooooooooooooooAACCBo...",
+      "...............oCCAABo...",
+      "...............oAACCBo...",
+      "...............oCCAABo...",
+      "...............ooooooo...",
+      "...............oCoCoCo...",
+    ],
+  },
+  foulard: {
+    at: [9, 0],
+    rows: [
+      "ooooooooooooooooooo",
+      "oAAAAAAAAAAAAAAAABo",
+      ".oAACAAAAACAAAACBo.",
+      "..oAAAACAAAACAABo..",
+      "...oACAAAACAAABo...",
+      "....oAAACAAACBo....",
+      ".....oACAAACBo.....",
+      "......oAACABo......",
+      ".......oACBo.......",
+      "........oBo........",
+      ".........o.........",
+    ],
+  },
+};
+
+/** The portrait as a grid of colours ("" = clear), PORTRAIT_SIZE square. Pure, so it can be previewed off-DOM. */
+export function portraitPixels(coat: Coat, outfit: Outfit, blink: boolean): string[][] {
+  const px = Array.from({ length: PORTRAIT_SIZE }, () => Array<string>(PORTRAIT_SIZE).fill(""));
+  const fur = (ch: string) => (FUR.includes(ch) ? coat[ch as FurChar] : PALETTE[ch]);
+  const stamp = (rows: readonly string[], x0: number, y0: number, color: (ch: string) => string | undefined, skip = ".") =>
+    rows.forEach((row, y) => {
+      for (let x = 0; x < row.length; x++) {
+        const ch = row[x];
+        const X = x0 + x;
+        const Y = y0 + y;
+        if (ch === skip || ch === "." || X < 0 || Y < 0 || X >= PORTRAIT_SIZE || Y >= PORTRAIT_SIZE) continue;
+        const c = color(ch);
+        if (!c) throw new Error(`portrait: unknown palette char "${ch}"`);
+        px[Y][X] = c;
+      }
+    });
+  stamp(PORTRAIT, 0, 0, fur);
+  if (blink) stamp(PORTRAIT_BLINK.rows, PORTRAIT_BLINK.at[0], PORTRAIT_BLINK.at[1], fur, " ");
+  for (const wear of [outfit.neck, outfit.head]) {
+    if (!wear) continue;
+    const { rows, at } = PORTRAIT_WORN[wear.kind];
+    const [x, y] = PORTRAIT_SLOTS[WEARABLES[wear.kind].slot];
+    const v = WEARABLES[wear.kind].variants[wear.variant];
+    stamp(rows, x - at[0], y - at[1], (ch) => (ch === "A" || ch === "B" || ch === "C" ? v?.[ch] : PALETTE[ch]));
+    if (WEARABLES[wear.kind].slot === "head") stamp(PORTRAIT.slice(0, PORTRAIT_EARS), 0, 0, fur);
+  }
+  return px;
+}
+
+const portraitCache = new Map<string, HTMLCanvasElement>();
+
+/** The composed portrait canvas (PORTRAIT_SIZE square). Cached per coat×outfit×blink. */
+export function portrait(coat: Coat, outfit: Outfit, blink: boolean): HTMLCanvasElement {
+  const key = [coat.key, blink, ...[outfit.head, outfit.neck].map((w) => (w ? `${w.kind}:${w.variant}` : ""))].join("|");
+  let c = portraitCache.get(key);
+  if (c) return c;
+  c = document.createElement("canvas");
+  c.width = c.height = PORTRAIT_SIZE;
+  const g = c.getContext("2d")!;
+  portraitPixels(coat, outfit, blink).forEach((row, y) =>
+    row.forEach((fill, x) => {
+      if (!fill) return;
+      g.fillStyle = fill;
+      g.fillRect(x, y, 1, 1);
+    }),
+  );
+  portraitCache.set(key, c);
   return c;
 }

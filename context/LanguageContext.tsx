@@ -40,6 +40,7 @@ const translations: Record<Lang, Translations> = {
       },
     },
     blog: { title: "Blog", comingSoon: "Yakında geliyor." },
+    footer: { rights: "Tüm hakları saklıdır." },
     projects: { title: "Projeler", comingSoon: "Yakında geliyor." },
     experience: {
       title: "Deneyim",
@@ -81,7 +82,7 @@ const translations: Record<Lang, Translations> = {
         tags: ["Davranışsal Ekonomi", "İş Birliği", "Bedavacılık"],
       },
       sq: {
-        title: "Fındık Ağacı",
+        title: "Kozmik Fındık",
         desc: "Sincap fındık topladıkça ağaç büyür. Gökyüzü kararır, yıldızlar çıkar; hedef atmosferin en üst katmanı.",
         tags: ["Pixel Art", "Oyun", "Atmosfer"],
       },
@@ -112,6 +113,7 @@ const translations: Record<Lang, Translations> = {
       },
     },
     blog: { title: "Blog", comingSoon: "Coming soon." },
+    footer: { rights: "All rights reserved." },
     projects: { title: "Projects", comingSoon: "Coming soon." },
     experience: {
       title: "Experience",
@@ -153,7 +155,7 @@ const translations: Record<Lang, Translations> = {
         tags: ["Behavioral Economics", "Cooperation", "Free Riding"],
       },
       sq: {
-        title: "The Hazelnut Tree",
+        title: "The Cosmic Hazelnut",
         desc: "Every nut the squirrel gathers makes the tree grow. The sky darkens, stars come out; the goal is the top layer of the atmosphere.",
         tags: ["Pixel Art", "Game", "Atmosphere"],
       },

@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { Pixelify_Sans } from "next/font/google";
 import { useLanguage } from "@/context/LanguageContext";
-import { Game, type GameEvent } from "@/components/demos/squirrel/game";
+import { BOSS_HP, Game, type GameEvent } from "@/components/demos/squirrel/game";
 import { submitTime } from "@/components/demos/squirrel/results";
 import { Sound } from "@/components/demos/squirrel/sound";
 import SqDistribution from "@/components/demos/squirrel/SqDistribution";
@@ -15,11 +15,11 @@ const pixel = Pixelify_Sans({ subsets: ["latin", "latin-ext"] });
 
 const T = {
   tr: {
-    title: "Fındık Ağacı",
+    title: "Kozmik Fındık",
     intro: [
       "Eyvah, nine süpürgesini kaptı ve seni yakalamaya geliyor! İlk fındığı hemen kap, ağaç büyüsün, yukarı kaç.",
       "Sincabı W A S D ile dallarda gezdir. Fındığın yanına gelince üstünde bir kutu belirir; gidip gelen çubuğu yeşil alanda durdurmak için BOŞLUK tuşuna bas. Kaçırırsan fındık düşer.",
-      "Arka arkaya tutturdukça kombo büyür, ağaç daha hızlı uzar. Karga fındıklarını çalmasın! Ağacı ekzosferde bekleyen kozmik fındığa ulaştır.",
+      "Arka arkaya tutturdukça kombo büyür, ağaç daha hızlı uzar. Kargalar fındıklarını çalmasın! Ekzosferdeki kozmik fındığı yakala, sonra uçan sincap olup yere süzül.",
     ],
     keyboard: "Klavye ile oynanır · M: sesi aç/kapat",
     start: "Başla",
@@ -45,7 +45,16 @@ const T = {
     wear: { tophat: "Silindir şapka", beanie: "Bere", tie: "Kravat", scarf: "Atkı", foulard: "Fular" } as Record<WearKind, string>,
     layers: ["Troposfer", "Stratosfer", "Mezosfer", "Termosfer", "Ekzosfer"],
     entered: ["", "Ağaç stratosfere ulaştı!", "Ağaç mezosfere ulaştı!", "Ağaç termosfere ulaştı!", "Ağaç ekzosfere ulaştı!"],
-    wonTitle: "Kozmik fındığa ulaştın!",
+    boss: "Kozmik fındık uyandı! Dala konunca yakala!",
+    bossName: "Kozmik Fındık",
+    bossHit: (hp: number) => (hp ? `Vurdun! ${hp} kaldı` : "Kozmik fındık senin!"),
+    hurt: { crow: "Karga çarptı!", boss: "Sarsıldın!" },
+    glide: "Uçan sincap! Yere süzül",
+    goGlide: "A D: yön · S: dalış · W: süzül",
+    landed: "Eve döndün!",
+    altitude: "İrtifa",
+    goldCoat: "Altın sincap! Çok nadir",
+    wonTitle: "Kozmik fındıkla eve döndün!",
     caughtTitle: "Nine seni yakaladı!",
     caughtHint: "İlk fındığı hızlıca kap ve süpürgenin yetişemeyeceği yere tırman.",
     time: "Süre",
@@ -58,11 +67,11 @@ const T = {
     unmute: "Sesi aç",
   },
   en: {
-    title: "The Hazelnut Tree",
+    title: "The Cosmic Hazelnut",
     intro: [
       "Uh-oh, granny grabbed her broom and she's coming for you! Grab the first nut fast, let the tree grow, and climb out of reach.",
       "Move the squirrel along the branches with W A S D. Next to a nut a box appears above it; press SPACE to stop the sweeping bar on the green zone. Miss, and the nut falls.",
-      "Catch in a row to build a combo and grow faster. Don't let the crow steal your nuts! Grow the tree to the cosmic hazelnut waiting in the exosphere.",
+      "Catch in a row to build a combo and grow faster. Don't let the crows steal your nuts! Catch the cosmic hazelnut in the exosphere, then glide home as a flying squirrel.",
     ],
     keyboard: "Played with a keyboard · M: sound on/off",
     start: "Start",
@@ -88,7 +97,16 @@ const T = {
     wear: { tophat: "Top hat", beanie: "Beanie", tie: "Tie", scarf: "Scarf", foulard: "Foulard" } as Record<WearKind, string>,
     layers: ["Troposphere", "Stratosphere", "Mesosphere", "Thermosphere", "Exosphere"],
     entered: ["", "The tree reached the stratosphere!", "The tree reached the mesosphere!", "The tree reached the thermosphere!", "The tree reached the exosphere!"],
-    wonTitle: "You reached the cosmic hazelnut!",
+    boss: "The cosmic nut woke up! Catch it when it lands!",
+    bossName: "Cosmic Hazelnut",
+    bossHit: (hp: number) => (hp ? `Hit! ${hp} to go` : "The cosmic nut is yours!"),
+    hurt: { crow: "Crow hit!", boss: "Knocked off!" },
+    glide: "Flying squirrel! Glide down",
+    goGlide: "A D: steer · S: dive · W: float",
+    landed: "Home safe!",
+    altitude: "Altitude",
+    goldCoat: "A golden squirrel! Very rare",
+    wonTitle: "You brought the cosmic hazelnut home!",
     caughtTitle: "Granny caught you!",
     caughtHint: "Grab the first nut quickly and climb out of her broom's reach.",
     time: "Time",
@@ -131,6 +149,8 @@ const EMPTY_HUD: Hud = {
   squirrel: 0,
   meter: false,
   danger: 0,
+  stage: "climb",
+  bossHp: 0,
   time: 0,
 };
 
@@ -153,7 +173,7 @@ export default function SquirrelTree() {
     const game = gameRef.current!;
     const sound = soundRef.current;
     if (e.type === "won" || e.type === "caught") {
-      sound?.sfx(e.type === "won" ? "win" : "caught");
+      if (e.type === "caught") sound?.sfx("caught");
       sound?.stopMusic();
       setHud({ ...game.hud(), time: game.finishTime });
       if (e.type === "won") submitTime(game.finishTime / 60);
@@ -164,8 +184,9 @@ export default function SquirrelTree() {
       sound?.sfx(e.kind === "diamond" ? "diamond" : e.kind === "gold" ? "gold" : e.perfect ? "perfect" : "catch", { combo: e.combo });
       if (e.combo >= 2) sound?.sfx("combo", { combo: e.combo });
     } else {
-      sound?.sfx(e.type);
+      sound?.sfx(e.type === "landed" ? "win" : e.type);
     }
+    if (e.type === "shoot") return;
     const text =
       e.type === "catch"
         ? (e.kind === "diamond" ? t.diamond : e.kind === "gold" ? t.gold : e.perfect ? t.perfect : t.hit) +
@@ -174,8 +195,12 @@ export default function SquirrelTree() {
           ? t.found(t.wear[e.kind])
           : e.type === "layer"
             ? t.entered[e.layer]
-            : t[e.type];
-    setToast({ id: performance.now(), text, bad: ["miss", "granny", "crow", "steal"].includes(e.type) });
+            : e.type === "bosshit"
+              ? t.bossHit(e.hp)
+              : e.type === "hurt"
+                ? t.hurt[e.by]
+                : t[e.type];
+    setToast({ id: performance.now(), text, bad: ["miss", "granny", "crow", "steal", "hurt"].includes(e.type) });
   };
 
   // Sound preference is a per-viewer convenience; storage may be unavailable.
@@ -224,7 +249,7 @@ export default function SquirrelTree() {
         const h = game.hud();
         soundRef.current?.setLevel(h.top / WIN_Y);
         soundRef.current?.setDanger(h.danger);
-        setHud({ ...h, time: game.t });
+        setHud({ ...h, time: game.finishTime });
       }
       raf = requestAnimationFrame(tick);
     };
@@ -248,6 +273,7 @@ export default function SquirrelTree() {
       }
       sound.start();
       sound.sfx("start");
+      if (gameRef.current!.coat.key === "gold") setToast({ id: performance.now(), text: t.goldCoat });
     }
     setPhase("play");
     stageRef.current?.focus({ preventScroll: true });
@@ -333,8 +359,24 @@ export default function SquirrelTree() {
                 <div className="mt-[0.4em]">
                   {t.height}: {alt(hud.top)}
                 </div>
-                <div className="opacity-80">{t.layers[layerAt(hud.top)]}</div>
+                {hud.stage === "glide" ? (
+                  <div className="opacity-80">
+                    {t.altitude}: {alt(hud.squirrel)}
+                  </div>
+                ) : (
+                  <div className="opacity-80">{t.layers[layerAt(hud.top)]}</div>
+                )}
               </div>
+              {hud.stage === "boss" && (
+                <div className="absolute left-1/2 top-[4%] w-[34%] -translate-x-1/2 text-center [text-shadow:0_2px_0_#000]">
+                  <div className="text-[#ffb36b]">{t.bossName}</div>
+                  <div className="mt-[0.25em] flex gap-[3%] border-2 border-white bg-black p-[2px]">
+                    {Array.from({ length: BOSS_HP }, (_, i) => (
+                      <div key={i} className="h-[0.6em] flex-1" style={{ background: i < hud.bossHp ? "#ff7a3d" : "#3a1a12" }} />
+                    ))}
+                  </div>
+                </div>
+              )}
               {/* Altimeter: the four layers below the goal, tree top and squirrel marked. */}
               <div className="absolute right-[2.5%] top-[15%] h-[72%] w-[1.2%] min-w-[4px] border border-white/60 flex flex-col-reverse">
                 {LAYERS.slice(0, 4).map((l, i) => (
@@ -347,9 +389,9 @@ export default function SquirrelTree() {
                 <div className="absolute -left-[60%] -right-[60%] h-[2px] bg-[#7dd35a]" style={{ bottom: mark(hud.top) }} />
                 <div className="absolute -left-[30%] -right-[30%] h-[2px] bg-[#f08a3a]" style={{ bottom: mark(hud.squirrel) }} />
               </div>
-              {phase === "play" && (hud.meter || hud.nuts === 0) && (
+              {phase === "play" && (hud.meter || hud.nuts === 0 || hud.stage === "glide") && (
                 <div className="absolute inset-x-0 bottom-[4%] text-center [text-shadow:0_2px_0_#000]">
-                  {hud.meter ? <span className="border border-white px-[0.5em]">{t.goSpace}</span> : t.goMove}
+                  {hud.meter ? <span className="border border-white px-[0.5em]">{t.goSpace}</span> : hud.stage === "glide" ? t.goGlide : t.goMove}
                 </div>
               )}
             </>

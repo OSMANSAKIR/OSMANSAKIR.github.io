@@ -3,7 +3,7 @@ import path from "path";
 import matter from "gray-matter";
 import { optimized } from "./images";
 
-export type ContentType = "blog" | "projects" | "experience";
+export type ContentType = "blog" | "projects" | "experience" | "demos";
 export type ContentKind = "snapshot" | "case-study";
 export type Lang = "tr" | "en";
 

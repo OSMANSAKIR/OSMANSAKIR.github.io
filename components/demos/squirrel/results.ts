@@ -1,8 +1,8 @@
 import { mulberry32 } from "@/components/demos/noir/stats";
-import { DIAMOND_CHANCE, GOLD_CHANCE, KIND_GROW, NUT_GROW, PERFECT_GROW, comboBonus } from "./game";
+import { BOSS_HP, DIAMOND_CHANCE, GLIDE, GOLD_CHANCE, KIND_GROW, NUT_GROW, PERFECT_GROW, comboBonus } from "./game";
 import { WIN_Y } from "./world";
 
-// Metric: minutes from the start until the tree touches the cosmic nut. Lower is better.
+// Metric: minutes from the start until the squirrel lands with the cosmic nut. Lower is better.
 
 // ── Synthetic baseline ──────────────────────────────────────────────────
 // Until enough real visitors have finished, the curve comes from simulated
@@ -20,7 +20,7 @@ export function syntheticTimes(): number[] {
   const r = mulberry32(SEED);
   const out: number[] = [];
   for (let i = 0; i < SYNTHETIC_PLAYERS; i++) {
-    const hit = 0.55 + r() * 0.4; // share of attempts that land in the green zone
+    const hit = 0.47 + r() * 0.34; // share of attempts that land in the green zone
     const perfect = 0.1 + r() * 0.4; // share of hits that are bullseyes
     const pace = 4 + r() * 5; // seconds per nut: walking to it plus aiming
     let top = SAPLING_TOP;
@@ -36,7 +36,15 @@ export function syntheticTimes(): number[] {
         top += NUT_GROW * KIND_GROW[kind] * (r() < perfect ? PERFECT_GROW : 1) * comboBonus(combo);
       } else combo = 0;
     }
-    out.push((t + 1.5) / 60); // + the last nut's growth
+    // The boss: it wakes, then every swoop is one chance to land a hit.
+    t += 1.5 + 1.6;
+    for (let hp = BOSS_HP; hp > 0; ) {
+      t += 5 + r() * 3;
+      if (r() < hit * 0.9) hp--;
+    }
+    // The glide home: mostly cruising, some diving, a crow tumble or two.
+    t += 1.5 + WIN_Y / (GLIDE.fall + r() * 0.6 * (GLIDE.dive - GLIDE.fall)) + r() * 3;
+    out.push(t / 60);
   }
   return (cache = out);
 }
