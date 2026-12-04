@@ -5,7 +5,8 @@
 
 export type Sfx =
   | "start" | "catch" | "perfect" | "gold" | "diamond" | "miss" | "combo"
-  | "item" | "crow" | "steal" | "layer" | "granny" | "safe" | "caught" | "win";
+  | "item" | "crow" | "steal" | "layer" | "granny" | "safe" | "caught" | "win"
+  | "hurt" | "boss" | "shoot" | "bosshit" | "glide";
 
 type Wave = PeriodicWave | "triangle"; // the only built-in shape we use
 type Ch = "lead" | "harmony" | "arp" | "bass" | "danger";
@@ -229,6 +230,31 @@ export class Sound {
         case "caught":
           J(0, "G4:2 F#4:2 F4:2 E4:8", 0.1, a.p50, 0.22, 0, { vib: 0.015 });
           J(0, "C3:2 B2:2 A#2:2 A2:8", 0.1, "triangle", 0.4);
+          break;
+        case "hurt": // a squawk-thump: knocked off balance
+          this.voice(out, t, 760, 0.16, a.p12, 0.18, { to: 210, rasp: 60 });
+          this.noise(out, t, 0.1, 0.14, "highpass", 2200);
+          this.drum("kick", t, 0.35, out);
+          break;
+        case "boss": // the cosmic nut wakes: a low rumble rising into a diminished stab
+          this.voice(out, t, 95, 0.7, a.p25, 0.3, { to: 55, rasp: 40 });
+          this.noise(out, t, 0.7, 0.16, "lowpass", 380);
+          J(0.5, "C4 Eb4 Gb4 A4:8", 0.07, a.p50, 0.2, 0, { vib: 0.015 });
+          J(0.5, "C3:11", 0.07, "triangle", 0.4);
+          this.drum("crash", t + 0.5, 0.14, out);
+          break;
+        case "shoot":
+          this.voice(out, t, 320, 0.1, a.p50, 0.07, { to: 900 });
+          break;
+        case "bosshit":
+          J(0, "E6 C6 G6:3", 0.04, a.p25, 0.22);
+          this.drum("kick", t, 0.5, out);
+          this.drum("snare", t, 0.22, out);
+          this.noise(out, t, 0.22, 0.12, "bandpass", 900, 1.5);
+          break;
+        case "glide": // whoosh off the treetop
+          this.noise(out, t, 0.8, 0.14, "bandpass", 650, 0.8);
+          J(0.05, "G4 C5 E5 G5 C6:6", 0.05, a.p25, 0.18, 0, { vib: 0.01 });
           break;
         case "win": {
           const st = 0.085;

@@ -91,6 +91,9 @@ export default function Footer() {
       >
         {name}
       </p>
+      <p className="mt-6 md:mt-8 text-sm text-white/40">
+        © {new Date().getFullYear()} {name}. {t("footer.rights") as string}
+      </p>
       <span
         ref={measureRef}
         aria-hidden="true"

@@ -35,11 +35,11 @@ export const allDemos: DemoMeta[] = [
     draft: true,
   },
   {
-    slug: "hazelnut-tree",
+    slug: "cosmic-hazelnut",
     titleKey: "demos.sq.title",
     descriptionKey: "demos.sq.desc",
     tagsKey: "demos.sq.tags",
-    image: "/demos/hazelnut-tree-cover.jpg",
+    image: "/demos/cosmic-hazelnut-cover.png",
     component: "sq",
   },
 ];
