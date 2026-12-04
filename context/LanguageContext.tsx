@@ -80,6 +80,11 @@ const translations: Record<Lang, Translations> = {
         desc: "Ortak kavanoza ne kadar koyarsın? Herkesin kazandığı ama kimsenin tek başına koymak istemediği bir ikilem.",
         tags: ["Davranışsal Ekonomi", "İş Birliği", "Bedavacılık"],
       },
+      sq: {
+        title: "Fındık Ağacı",
+        desc: "Sincap fındık topladıkça ağaç büyür. Gökyüzü kararır, yıldızlar çıkar; hedef atmosferin en üst katmanı.",
+        tags: ["Pixel Art", "Oyun", "Atmosfer"],
+      },
     },
   },
   en: {
@@ -146,6 +151,11 @@ const translations: Record<Lang, Translations> = {
         title: "Public Goods Game",
         desc: "How much do you put in the shared jar? A dilemma where everyone gains together, but no one wants to pay alone.",
         tags: ["Behavioral Economics", "Cooperation", "Free Riding"],
+      },
+      sq: {
+        title: "The Hazelnut Tree",
+        desc: "Every nut the squirrel gathers makes the tree grow. The sky darkens, stars come out; the goal is the top layer of the atmosphere.",
+        tags: ["Pixel Art", "Game", "Atmosphere"],
       },
     },
   },
