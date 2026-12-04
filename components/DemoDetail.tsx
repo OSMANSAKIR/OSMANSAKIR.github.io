@@ -6,6 +6,7 @@ import { useLanguage } from "@/context/LanguageContext";
 import { allDemos, demosList } from "@/content/demos";
 import PrisonersDilemma from "@/components/demos/PrisonersDilemma";
 import PublicGoods from "@/components/demos/PublicGoods";
+import SquirrelTree from "@/components/demos/SquirrelTree";
 import { typography } from "@/lib/typography";
 
 export default function DemoDetail({ slug }: { slug: string }) {
@@ -42,6 +43,7 @@ export default function DemoDetail({ slug }: { slug: string }) {
       <div className="mt-8 md:mt-10">
         {demo.component === "pd" && <PrisonersDilemma />}
         {demo.component === "pg" && <PublicGoods />}
+        {demo.component === "sq" && <SquirrelTree />}
       </div>
     </article>
   );
