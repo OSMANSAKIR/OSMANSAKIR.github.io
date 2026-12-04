@@ -1,6 +1,6 @@
 ---
 title: "Nature Dergi Çalışması"
-description: "Nature Dergisinin Kapak Tasarımı Yarışması"
+description: "Nature Dergisi'nin Kapak Tasarımı Yarışması"
 date: "2026-09-09"
 tag: "Tasarım"
 image: "/projects/naturedergi-calismasi.png"
@@ -10,7 +10,7 @@ draft: false
 
 # Proje Hakkında
 
-Bu çalışma, **Cansu Doğan** için Nature dergisi odağında hazırlanan bir kapak konsept tasarımıdır.
+Bu çalışma, Nature dergisi odağında hazırlanan bir kapak konsept tasarımıdır.
 
 Çalışmanın temel fikri, birbirinden bağımsız ve dağınık görünen biyolojik sinyallerin, aralarındaki bağlantılar ortaya çıkarıldığında anlamlı bir bütün hâline gelmesi üzerine kuruludur.
 
@@ -40,9 +40,9 @@ Buradaki amaç, tek tek sinyalleri göstermekten çok, bu sinyaller arasındaki 
 
 # Tasarım
 
-Tasarım için Adobe Illustrator ile bir illüstrasyon çalışması ortaya koymak istedim. Birleştirdiğimiz bu **biyolojik takımyıldız** fikrini en iyi şekilde yansıtmak için **BH2**'yi sanki bir yıldızmış gibi arkasında mavi ışımasıyla beraber çizdim. Tabii ki bu çalışmanın boyutunu bir anda 10 katına çıkardı fakat sonuca değdiğini düşünüyorum. İlk taslaklarda arkaplandaki uzayı daha renkli(süpernovalarla beraber) çizmiştim fakat sonrasında kompozisyonu sade bırakmanın çalışmayı daha ön plana çıkaracağına karar verdim ve bu yüzden arkaplanın siyah-beyaz dengesini korudum.
+Tasarım için Adobe Illustrator ile bir illüstrasyon çalışması ortaya koymak istedim. Birleştirdiğimiz bu **biyolojik takımyıldız** fikrini en iyi şekilde yansıtmak için **BH2**'yi sanki bir yıldızmış gibi arkasında mavi ışımasıyla beraber çizdim. Tabii ki bu çalışmanın boyutunu bir anda 10 katına çıkardı fakat sonuca değdiğini düşünüyorum. İlk taslaklarda arka plandaki uzayı daha renkli (süpernovalarla beraber) çizmiştim fakat sonrasında kompozisyonu sade bırakmanın çalışmayı daha ön plana çıkaracağına karar verdim ve bu yüzden arka planın siyah-beyaz dengesini korudum.
 
-Her ne kadar da çalışma çizim üzerinden gerçekleşse de gerçeklikten uzaklaşmamak için elde edilen mikroskop görüntülerindeki solucanları olduğu konum ve şekliyle korudum. Bu sayede çalışmayı soyut bir şekilde yorumlarken aynı zamanda da çalışmanın ciddiyetini ortaya koydum diyebilirim.
+Her ne kadar çalışma çizim üzerinden gerçekleşse de gerçeklikten uzaklaşmamak için elde edilen mikroskop görüntülerindeki solucanları olduğu konum ve şekliyle korudum. Bu sayede çalışmayı soyut bir şekilde yorumlarken aynı zamanda da çalışmanın ciddiyetini ortaya koydum diyebilirim.
 
 ## Nature Cover Reference
 

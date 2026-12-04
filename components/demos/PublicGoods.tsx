@@ -3,12 +3,14 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { useLanguage } from "@/context/LanguageContext";
+import { possessive } from "@/lib/trNumberSuffix";
 import type { Mood } from "@/components/demos/noir/Person";
 import { GameButton, MoveTag, OverCard, Stage } from "@/components/demos/noir/Stage";
 import { NOIR } from "@/components/demos/noir/theme";
 import Scene, { SCENE_W, SEATS } from "@/components/demos/pg/Scene";
 import RoundsChart from "@/components/demos/pg/RoundsChart";
 import PgDistribution from "@/components/demos/pg/PgDistribution";
+import Debrief from "@/components/demos/noir/Debrief";
 import {
   BOT_TYPES,
   CHOICES,
@@ -26,6 +28,10 @@ import {
 } from "@/components/demos/pg/logic";
 
 const REVEAL_MS = 1900;
+
+const pct = (coins: number) => Math.round((coins / ENDOWMENT) * 100);
+
+type Stats = { mine: number; others: number; first: number; last: number; total: string; best: number; worst: number };
 const NAMES = { tr: ["Sen", "Ada", "Kerem", "Deniz"], en: ["You", "Ada", "Kerem", "Deniz"] };
 
 const T = {
@@ -41,8 +47,17 @@ const T = {
     playAgain: "Tekrar oyna",
     whoWho: "Masadakiler kimdi?",
     rules: `Her tur herkese ${ENDOWMENT} jeton verilir. Kavanoza koyulan jetonlar ${MULTIPLIER} ile çarpılıp dördünüze eşit dağıtılır; koymadığın jeton sende kalır. Koyduğun her jeton gruba ${MULTIPLIER} olarak döner ama sana sadece ${MULTIPLIER / PLAYERS}'ü geri gelir. Tek başına bakınca hiç koymamak kârlı; herkes böyle yaparsa herkes kaybeder.`,
-    science:
-      "Laboratuvar deneylerinde insanlar genelde bütçelerinin %40-60'ını koyarak başlar, turlar ilerledikçe katkılar belirgin biçimde düşer. Çoğu insan \"başkaları koyarsa ben de koyarım\" diye düşünür; birkaç bedavacı bu güveni yavaş yavaş eritir.",
+    debrief: (d: Stats): [string, string, string] => [
+      `${ROUNDS} turda kavanoza ortalama ${fmt(d.mine)} jeton koydun (bütçenin %${pct(d.mine)}'${possessive(pct(d.mine))}), diğer üç oyuncu ortalama ${fmt(d.others)} koydu. Grubun toplam katkısı ilk turda ${d.first}, son turda ${d.last} jetondu. Toplam ${d.total} jeton kazandın; herkes hep ${ENDOWMENT} koysaydı ${d.best}, kimse koymasaydı ${d.worst} olacaktı.`,
+      `Kavanoza koyduğun her jeton gruba ${MULTIPLIER} jeton olarak döner ama sana sadece ${MULTIPLIER / PLAYERS}'ü geri gelir. Yani tek başına bakınca koymamak her zaman daha kârlı: başkalarının katkısından payını alırsın, kendi jetonun da cebinde kalır. Buna "bedavacılık" denir. Ama herkes böyle düşünürse kavanoz boşalır ve herkes en kötü sonuca düşer. Çoğu insan "koşullu iş birlikçi"dir: başkaları koyarsa o da koyar. Birkaç bedavacı görünce katkısını azaltır, bu da zamanla iş birliğini çökertir.`,
+      `${
+        d.mine > d.others + 2
+          ? "Diğerlerinden daha cömert davrandın: grubun kazancını artırdın ama bedavacılar senin katkından payını aldı."
+          : d.mine < d.others - 2
+            ? "Diğerlerinden daha az koydun: kısa vadede kârlıydı, ama herkes böyle davransaydı kavanoz boş kalırdı."
+            : "Gruba ayak uydurdun; bu koşullu iş birlikçilerin tipik davranışıdır."
+      } Laboratuvar deneylerinde insanlar genelde bütçelerinin %40-60'ını koyarak başlar ve katkılar turlar ilerledikçe belirgin biçimde düşer. Vergiler, açık kaynak projeler ya da iklim değişikliği gibi gerçek hayattaki ortak kaynak sorunları da aynı yapıya sahip.`,
+    ],
   },
   en: {
     round: (n: number) => `Round ${n} / ${ROUNDS}`,
@@ -56,8 +71,17 @@ const T = {
     playAgain: "Play again",
     whoWho: "Who was at the table?",
     rules: `Everyone gets ${ENDOWMENT} coins each round. Coins in the jar are multiplied by ${MULTIPLIER} and split equally between the four of you; coins you keep stay yours. Every coin you put in returns ${MULTIPLIER} to the group but only ${MULTIPLIER / PLAYERS} to you. On your own, giving nothing pays; if everyone does that, everyone loses.`,
-    science:
-      "In lab experiments people usually start by giving 40–60% of their budget, and contributions clearly decline round after round. Most people think \"I'll give if others give\"; a few free riders slowly wear that trust down.",
+    debrief: (d: Stats): [string, string, string] => [
+      `Over ${ROUNDS} rounds you put an average of ${fmt(d.mine)} coins in the jar (${pct(d.mine)}% of your budget); the other three averaged ${fmt(d.others)}. The group gave ${d.first} coins in the first round and ${d.last} in the last. You earned ${d.total} coins in total; if everyone always gave ${ENDOWMENT} it would have been ${d.best}, if nobody gave, ${d.worst}.`,
+      `Every coin you put in returns ${MULTIPLIER} coins to the group but only ${MULTIPLIER / PLAYERS} to you. So on your own, keeping your coins always pays more: you still get your share of everyone else's contributions. This is called "free riding". But if everyone thinks that way the jar stays empty and everyone ends up worst off. Most people are "conditional cooperators": they give if others give. Seeing a few free riders makes them give less, and over time cooperation unravels.`,
+      `${
+        d.mine > d.others + 2
+          ? "You were more generous than the others: you raised the group's earnings, but free riders took a share of your contribution."
+          : d.mine < d.others - 2
+            ? "You gave less than the others: it paid off in the short run, but if everyone did the same the jar would stay empty."
+            : "You matched the group; that is typical conditional-cooperator behavior."
+      } In lab experiments people usually start by giving 40–60% of their budget, and contributions clearly decline round after round. Real-world shared-resource problems like taxes, open-source projects or climate change have the same structure.`,
+    ],
   },
 };
 
@@ -227,11 +251,24 @@ export default function PublicGoods() {
         </motion.div>
       )}
 
+      {phase === "over" && (
+        <Debrief
+          sections={tx.debrief({
+            mine: myAvgContribution,
+            others: history.reduce((s, r) => s + potOf(r) - r[0], 0) / history.length / (PLAYERS - 1),
+            first: potOf(history[0]),
+            last: potOf(history[history.length - 1]),
+            total: fmt(wallets[0]),
+            best,
+            worst,
+          })}
+        />
+      )}
       {phase === "over" && <RoundsChart history={history} />}
       {phase === "over" && <PgDistribution value={myAvgContribution} />}
 
       <p className="mt-5 text-sm text-white/50 leading-relaxed">{tx.rules}</p>
-      {phase === "over" && <p className="mt-2 text-sm text-white/50 leading-relaxed">{tx.science}</p>}
+
     </div>
   );
 }

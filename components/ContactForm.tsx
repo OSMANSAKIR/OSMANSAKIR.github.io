@@ -67,7 +67,7 @@ export default function ContactForm() {
     const data = new FormData(form);
     data.append("access_key", ACCESS_KEY);
     data.append("subject", c.subject);
-    data.append("from_name", "Portfolio – osman-sakir.com");
+    data.append("from_name", "Portfolio – osmansakir.com");
 
     setStatus("submitting");
     try {

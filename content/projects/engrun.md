@@ -20,9 +20,9 @@ Sınavdan sonra da projeyi bırakmak istemedim. Herkesin kullanabileceği hâle 
 
 # Nasıl çalışıyor?
 
-Uygulamayı açınca önce hangi sınava hazırlandığını ve ÖSYM takviminden sınav tarihini seçiyorsun. Hedef puanını ve günde ne kadar çalışabileceğini de girince sana sınava kadar günlük bir yol haritası çıkarıyor. Bu plan sabit değil; her gün çözdüğün sorulara bakıp en çok puan kaybettiğin bölümleri öne alıyor. Sınav yaklaştıkça denemeler sıklaşıyor, son günlerde ise yeni konu yerine sadece eski hataların tekrar ediliyor.
+Uygulamayı açınca önce hangi sınava hazırlandığını ve ÖSYM takviminden sınav tarihini seçiyorsun. Hedef puanını ve günde ne kadar çalışabileceğini de girince sana sınava kadar günlük bir yol haritası çıkarıyor. Bu plan sabit değil; her gün çözdüğün sorulara bakıp en çok puan kaybettiğin bölümleri öne alıyor. Sınav yaklaştıkça denemeler sıklaşıyor, son günlerde ise yeni konu yerine sadece eski hatalar tekrar ediliyor.
 
-İşin oyun kısmında Balatro'dan ilham aldım. Sınavın her bölümü bir "kapı" ve kapıyı geçmek için hedef puana ulaşman gerekiyor. Puan **çip × çarpan** şeklinde hesaplanıyor: art arda doğru yaptıkça çarpan büyüyor, yanlış yaptıkça kalp kaybediyorsun. Bir konuda ustalaştıkça da jokerler açılıyor. Mesela 20 bağlaç sorusunu doğru yapınca bağlaç sorularından iki kat puan alıyorsun. Bu sayede oyundaki ödül, zayıf olduğun konuyu çalışmaya bağlanıyor.
+İşin oyun kısmında Balatro'dan ilham aldım. Sınavın her bölümü bir "kapı" ve kapıyı geçmek için hedef puana ulaşman gerekiyor. Puan **çip × çarpan** şeklinde hesaplanıyor: art arda doğru yaptıkça çarpan büyüyor, yanlış yaptıkça kalp kaybediyorsun. Bir konuda ustalaştıkça da jokerler açılıyor. Mesela 20 bağlaç sorusunu doğru yapınca bağlaç sorularından iki kat puan alıyorsun. Bu sayede oyundaki ödül, zayıf olduğun konuyu çalışmana bağlanıyor.
 
 ![Sınav seçimi](/projects/engrun-hedef.jpg) ![Koşu modu](/projects/engrun-kosu.jpg)
 
@@ -56,7 +56,7 @@ Uygulama TypeScript ile yazıldı. Framework, sunucu ya da hesap yok; ilerleme t
 
 İsteyen kendi Anthropic API anahtarını girerek "Bunu farklı açıkla" ve "Benzer soru üret" özelliklerini de açabiliyor. Anahtar sadece kullanıcının kendi tarayıcısında kalıyor ve yalnızca Anthropic'e gönderiliyor; ilerleme verisine hiç yazılmıyor.
 
-Ve tabii ki proje büyüdükten sonra logo ile de imzamı atmak istedim. Bunun için de **Adobe Illustrator 2027**'den faydalandım. "ENG" kelimesi ingilizceyi, "RUN" kelimesi ise site içerisinde yaptığımız koşuları simgeliyor. Ortada bulunan karakter de yaptığımız koşuları simgeliyor. Ufak da olsa 'G' ve 'U' harfleri kapıları simgeliyor. Logoyu yaptıktan sonra da sekme simgesi için kare versiyonunu tasarladım.
+Ve tabii ki proje büyüdükten sonra logo ile de imzamı atmak istedim. Bunun için de **Adobe Illustrator 2027**'den faydalandım. "ENG" kelimesi İngilizceyi, "RUN" kelimesi ise site içerisinde yaptığımız koşuları simgeliyor. Ortada bulunan karakter de yaptığımız koşuları simgeliyor. Ufak da olsa 'G' ve 'U' harfleri kapıları simgeliyor. Logoyu yaptıktan sonra da sekme simgesi için kare versiyonunu tasarladım.
 
 ![engrun-logo-y](/projects/engrun-logo-y.jpg)
 

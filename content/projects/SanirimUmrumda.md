@@ -10,7 +10,7 @@ draft: false
 
 # Her Şey Nasıl Başladı?
 
-Bilgisayar Mühendisliği 3. Sınıfa geçerken bir hobi arayışı peşindeydim. Podcast çekme düşüncesi ise sürekli gerekli ekipmanlarımın olmaması bahanesiyle ertelediğim bir şeydi. Bir gün balkondan dışarıyı izlerken kendi kendime düşüncelere dalıp "neden bu düşüncelerimi kayda alıp yüklemiyorum ki?" dedim ve telefonun ses kaydetme uygulamasını açıp kendi kendime konuşmaya başladım. Bu ilk attığım adım devamını getirmem için iyi bir motivasyon oldu.
+Bilgisayar Mühendisliği 3. sınıfa geçerken bir hobi arayışı peşindeydim. Podcast çekme düşüncesi ise sürekli gerekli ekipmanlarımın olmaması bahanesiyle ertelediğim bir şeydi. Bir gün balkondan dışarıyı izlerken kendi kendime düşüncelere dalıp "neden bu düşüncelerimi kayda alıp yüklemiyorum ki?" dedim ve telefonun ses kaydetme uygulamasını açıp kendi kendime konuşmaya başladım. Bu ilk attığım adım devamını getirmem için iyi bir motivasyon oldu.
 
 # <a href="https://open.spotify.com/show/1kodDb3XSNSx2A4io1qSqQ" target="_blank" rel="noopener noreferrer">
   Spotify Podcast üzerinden dinle
