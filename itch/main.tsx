@@ -20,6 +20,11 @@ function App() {
   );
 }
 
+// The itch.io page is in English, so start in English unless the player picked TR before.
+try {
+  if (!localStorage.getItem("lang")) localStorage.setItem("lang", "en");
+} catch {}
+
 createRoot(document.getElementById("root")!).render(
   <LanguageProvider>
     <App />
