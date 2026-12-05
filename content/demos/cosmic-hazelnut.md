@@ -48,8 +48,6 @@ Oyunda tek bir hazır resim ya da ses dosyası yok; her şey kodla çiziliyor ve
 
 # Süreç
 
-Oyunu Claude Code ile birlikte geliştirdim. Fikri, kuralları ve her turda neyin değişeceğini ben belirledim, kodu birlikte yazdık. İlk turda sprite'lar, ses motoru ve arka plan paralel çalışan ayrı ajanlara verildi, oyun motoru da bunları bir araya getirdi. Kapak görselini ve sincabın portresini Gemini ile ürettim. Kapağı oyunun piksel ızgarasına (384×216) oturtup renklerini 96'ya indirdik; portreyi de 48×48'lik ızgaraya çevirip aynaladık.
-
 Yol boyunca en çok uğraştıran hatalar da kendi içinde eğlenceliydi. İlk sürümde ağaç hiç büyümüyordu, çünkü gövdenin ucu büyüyen uçlar listesine eklenmemişti. Bir sonraki denemede gövde, sallanma hesabındaki bir işaret hatası yüzünden 600 piksel sola kaçtı. Karga da bir süre fındığa hiç ulaşamadı: gagası fındığa değsin diye hedefi kaydırınca her karede yön değiştirip havada titriyordu.
 
 Son turlar tamamen denge ayarıydı. Boss önce çok zordu, kolaylaştırdık, sonra bir tık geri zorlaştırdık. Kargalar sincaba çarptığında oyun haksız hissettirdiği için artık sadece fındık çalıyorlar. Fındık toplama da sonunda yaklaşık %18 zorlaştı.

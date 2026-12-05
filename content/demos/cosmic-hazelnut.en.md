@@ -48,8 +48,6 @@ There isn't a single ready-made image or sound file in the game; everything is d
 
 # The process
 
-I built the game together with Claude Code. I decided the idea, the rules and what changed in each round, and we wrote the code together. In the first round the sprites, the sound engine and the backdrop went to separate agents working in parallel, and the game engine brought them together. I made the cover image and the squirrel's portrait with Gemini. We snapped the cover onto the game's pixel grid (384×216) and cut it down to 96 colours, and turned the portrait into a 48×48 grid and mirrored it.
-
 The bugs along the way were fun in their own right. In the first version the tree never grew at all, because the trunk's tip was never added to the list of growing tips. On the next try the trunk ran 600 pixels off to the left because of a sign error in the sway maths. For a while the crow couldn't reach a nut either: once its target was shifted so the beak, not the body, met the nut, it flipped direction every frame and just jittered in mid-air.
 
 The last rounds were all about balance. The boss was far too hard at first, so we made it easier, then a notch harder again. Crows hitting the squirrel felt unfair, so now they only steal nuts. And catching nuts ended up about 18% harder.
