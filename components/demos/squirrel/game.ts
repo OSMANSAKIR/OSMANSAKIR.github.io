@@ -4,6 +4,7 @@ import {
   CROW_CARRY,
   CROW_FLY,
   DRESS_PAD,
+  GLIDE_AT,
   GOAL,
   GRANNY_GOTCHA_FRAME,
   GRANNY_SHAKE,
@@ -13,7 +14,10 @@ import {
   NUT_DIAMOND,
   NUT_GOLD,
   PORTRAIT_SIZE,
+  SLIPPER,
   SQUIRREL_CLIMB,
+  SQUIRREL_DIVE,
+  SQUIRREL_FLARE,
   SQUIRREL_GLIDE,
   SQUIRREL_HAPPY,
   SQUIRREL_IDLE,
@@ -27,14 +31,18 @@ import {
   portrait,
   type Coat,
   type Outfit,
+  type Pose,
   type Wear,
   type WearKind,
 } from "./sprites";
 import { Tree, move, perchPoint, type Perch, type TreeNode } from "./tree";
-import { VIEW_H, VIEW_W, WIN_Y, layerAt, sy } from "./world";
+import { drawTree } from "./treeArt";
+import { BOLT_LIFE, BOLT_WARN, METEOR_WARN, drawWeatherBack, drawWeatherFront, type Bolt, type Meteor, type WeatherView } from "./weather";
+import { VIEW_H, VIEW_W, WIN_Y, biomeAt, layerAt, sy } from "./world";
 
 export type NutKind = "plain" | "gold" | "diamond";
 export type Stage = "climb" | "boss" | "glide" | "landed";
+export type Hazard = "crow" | "boss" | "granny" | "branch" | "bolt" | "meteor";
 
 export type GameEvent =
   | { type: "catch"; perfect: boolean; kind: NutKind; combo: number }
@@ -45,7 +53,15 @@ export type GameEvent =
   | { type: "safe" }
   | { type: "crow" }
   | { type: "steal" }
-  | { type: "hurt"; by: "crow" | "boss" }
+  | { type: "hurt"; by: Hazard }
+  | { type: "biome"; biome: number }
+  | { type: "tip"; tip: "dry" | "blossom" }
+  | { type: "gust" }
+  | { type: "zap" }
+  | { type: "thunder" }
+  | { type: "meteor" }
+  | { type: "throw" }
+  | { type: "creak" }
   | { type: "boss" }
   | { type: "shoot" }
   | { type: "bosshit"; hp: number }
@@ -79,26 +95,45 @@ const GOAL_Y = WIN_Y + 2; // the cosmic nut's bottom: the tree touching it ends 
 // her broom's reach. Getting the first nut and climbing away is the opening.
 const GRANNY_FROM = -118;
 const GRANNY_TO = -12;
-const GRANNY_SPEED = 9;
-const GRANNY_DELAY = 1.2;
+const GRANNY_SPEED = 10.5;
+const GRANNY_DELAY = 1;
 const GRANNY_REACH_X = 32; // from her spot this covers the whole sapling
-const GRANNY_REACH_Y = 46;
+const GRANNY_REACH_Y = 50;
+// Once under the tree she throws her slipper at a squirrel that's still within range.
+const SLIPPER_RANGE_Y = 130;
+const SLIPPER_EVERY = 2.8;
 
 // Crows: on the way up they only snatch nuts; on the glide down they cross its path.
-const CROW_SPEED = 38;
+const CROW_SPEED = 44;
 const STUN = 0.9; // seconds the squirrel is dazed after a hit
 
 const BOSS_REACH = 34;
 const BOSS_HOVER = 2.4;
 const BOSS_SWOOP = 0.7;
-const BOSS_ZONE = [13, 11, 10, 9]; // meter green zone (px) by hits landed
-const BOSS_PERIOD = [1, 0.9, 0.82, 0.75];
+const BOSS_ZONE = [12, 10, 9, 8]; // meter green zone (px) by hits landed
+const BOSS_PERIOD = [0.95, 0.86, 0.78, 0.7];
 const SHELL_G = 140;
 
-const BARK_OUT = "#2a170c";
-const BARK = "#6b4226";
-const BARK_LIGHT = "#8d5a34";
-const BARK_SHADE = "#54321c";
+// Branch selection: blossoming limbs grow more nuts, dry ones more golden ones.
+const SPAWN_ON_GROW = { leafy: 0.07, blossom: 0.22, dry: 0.08 };
+const CREAK_MAX = 1.8; // seconds on a dry limb before it shakes the squirrel off
+
+// Weather per biome (BIOMES in world.ts), one hazard each: gust strength (0 = none),
+// and the average seconds between lightning strikes and between meteors (0 = none).
+const HAZARDS = [
+  { wind: 0, bolt: 0, meteor: 0, rain: 0 }, // troposphere: dry branches only
+  { wind: 1, bolt: 0, meteor: 0, rain: 0 }, // stratosphere: wind
+  { wind: 0, bolt: 6, meteor: 0, rain: 1 }, // mesosphere: a rain storm with lightning
+  { wind: 0, bolt: 0, meteor: 3.2, rain: 0 }, // thermosphere: meteors
+  { wind: 0, bolt: 0, meteor: 0, rain: 0 }, // exosphere: the boss
+];
+// The prize hangs this far below the glider's body centre, its stem in the hind paws.
+const NUT_HANG = 6;
+const WIND_PUSH = 34; // px/s along a limb at full gust
+const WIND_GLIDE = 120; // px/s² sideways on the glider
+const GUST_WARN = 1.3;
+const BOLT_REACH = 16;
+
 const GOLD_SPARKS = ["#ffe27a", "#ffffff", "#f5a742"];
 const ICE_SPARKS = ["#ffffff", "#9ff3ff", "#c9b6ff"];
 const FEATHERS = ["#1b1d2e", "#323c63", "#7787bd"];
@@ -159,6 +194,7 @@ interface Boss {
   nextShot: number;
 }
 interface Shell {
+  kind: "shell" | "slipper";
   x: number;
   y: number;
   vx: number;
@@ -166,11 +202,15 @@ interface Shell {
 }
 interface Glide {
   x: number;
-  y: number;
+  y: number; // body centre
   vx: number;
   vy: number;
   tumble: number;
-  landed: number; // time of touchdown, -1 while airborne
+  // leap off the treetop → glide → landing flare → landed
+  phase: "leap" | "glide" | "flare" | "landed";
+  since: number; // when the phase began
+  top: number; // height where the flare began; its poses follow the way down from there
+  nut: { x: number; y: number; vx: number; vy: number } | null; // the prize once it's let go for the landing (y = its bottom)
 }
 
 const lerp = (a: number, b: number, k: number) => a + (b - a) * k;
@@ -211,13 +251,27 @@ export class Game {
   private spawnClock = 0;
   private layer = 0;
   private endAt = -1;
-  private granny = { x: GRANNY_FROM, state: "wait" as "wait" | "walk" | "stand" | "gotcha", since: 0, swatting: false };
+  private granny = { x: GRANNY_FROM, state: "wait" as "wait" | "walk" | "stand" | "gotcha", since: 0, swatting: false, nextThrow: 0, threw: -9 };
   private crows: Crow[] = [];
   private nextCrow = 25;
   private stun = 0;
   private boss: Boss | null = null;
   private shells: Shell[] = [];
   private glide: Glide | null = null;
+  private look = 0; // the camera's look-ahead while gliding, eased so it never jumps
+  private low: CanvasRenderingContext2D | null = null; // the 1x world image, shifted by the camera's fraction when shown
+  private creak = 0; // seconds on the current dry limb
+  private creakOn = -1; // that limb's branch id
+  private tips = new Set<string>();
+  private biome = 0;
+  private topBiome = 0;
+  private gust = { phase: "calm" as "calm" | "warn" | "gust", dir: 1, until: 4, wind: 0 };
+  private bolts: Bolt[] = [];
+  private nextBolt = 3;
+  private meteors: Meteor[] = [];
+  private nextMeteor = 2;
+  private rain = 0;
+  private lightning = 0; // sky flash, 0..1
 
   constructor(private emit: (e: GameEvent) => void) {
     const seed = Math.floor(Math.random() * 2 ** 31);
@@ -282,6 +336,7 @@ export class Game {
     this.t += dt;
     if (this.glide) this.updateGlide(dt);
     else if (!this.updateClimb(dt)) return;
+    this.updateHazards(dt);
 
     for (const s of this.sparks) {
       s.x += s.vx * dt;
@@ -298,38 +353,42 @@ export class Game {
     this.falling = this.falling.filter((f) => f.life > 0);
 
     // Camera: follows the squirrel; keeps the boss in frame; looks ahead while gliding.
+    // It moves in fractions of a pixel; draw() shows those as a sub-pixel shift.
     const c = this.center();
     const b = this.boss;
     const gl = this.glide;
     let tx = c.x - VIEW_W / 2;
     let tb = Math.max(-24, c.y - 80);
-    let rate = 6;
+    let rateX = 6;
+    let rateY = 6;
+    const ahead = gl && (gl.phase === "leap" || gl.phase === "glide") ? gl.vx * 0.4 : 0;
+    this.look += (ahead - this.look) * (1 - Math.exp(-1.8 * dt));
     if (gl) {
-      tx += gl.vx * 0.4;
-      tb = gl.landed >= 0 ? -24 : Math.max(-24, c.y - VIEW_H * 0.68);
-      rate = 10;
+      tx += this.look;
+      tb = Math.max(-24, c.y - VIEW_H * 0.68);
+      rateY = 10;
     } else if (b && b.state !== "caught") {
       // Both in frame (and the meter above the boss), the squirrel never too close to an edge.
       tx = (c.x + b.x) / 2 - VIEW_W / 2;
       tb = Math.min(c.y - 40, Math.max(c.y - 150, (c.y + b.y) / 2 + 10 - VIEW_H / 2));
-      rate = 4;
+      rateX = rateY = 4;
     }
-    const k = 1 - Math.exp(-rate * dt);
-    this.camX += (tx - this.camX) * k;
-    this.camB += (tb - this.camB) * k;
+    this.camX += (tx - this.camX) * (1 - Math.exp(-rateX * dt));
+    this.camB += (tb - this.camB) * (1 - Math.exp(-rateY * dt));
   }
 
   hud() {
     const c = this.center();
     const g = this.granny;
     const b = this.boss;
-    const stage: Stage = this.glide ? (this.glide.landed >= 0 ? "landed" : "glide") : b ? "boss" : "climb";
+    const stage: Stage = this.glide ? (this.glide.phase === "landed" ? "landed" : "glide") : b ? "boss" : "climb";
     return {
       nuts: this.nuts,
       golds: this.golds,
       diamonds: this.diamonds,
       perfects: this.perfects,
       combo: this.combo,
+      mult: comboBonus(this.combo),
       maxCombo: this.maxCombo,
       found: this.found.map((w) => w.kind),
       top: b || this.glide ? WIN_Y : this.tree.top,
@@ -339,17 +398,27 @@ export class Game {
       danger: (g.state !== "wait" && !this.glide && c.y < GRANNY_REACH_Y + 30) || (b && b.state !== "caught") ? 1 : 0,
       stage,
       bossHp: b?.hp ?? 0,
+      biome: this.biome,
     };
   }
 
-  draw(ctx: CanvasRenderingContext2D) {
-    const cx = Math.round(this.camX);
-    const cb = Math.round(this.camB);
+  /** Paints a frame into `out`, a canvas VIEW_W·S × VIEW_H·S for a whole-number scale S. */
+  draw(out: CanvasRenderingContext2D) {
+    // The world is painted at 1x with the camera on whole pixels, then shown at
+    // the display scale shifted by the camera's fraction: scrolling glides
+    // instead of stepping a pixel at a time, and the art stays on its grid.
+    const ctx = (this.low ??= lowCanvas());
+    const cx = Math.floor(this.camX);
+    const cb = Math.floor(this.camB);
     const t = this.t;
-    ctx.imageSmoothingEnabled = false;
+    const weather = this.weather();
     drawBackdrop(ctx, cx, cb, t);
+    drawWeatherBack(ctx, cx, cb, t, weather);
     this.drawGoal(ctx, cx, cb);
-    this.drawTree(ctx, cx, cb);
+    drawTree(ctx, this.tree, cx, cb, t, {
+      wind: this.gust.wind,
+      shake: this.creak > 0.05 ? { branch: this.creakOn, amount: this.creak / CREAK_MAX } : null,
+    });
 
     for (const item of this.items) {
       const n = this.tree.nodes[item.node];
@@ -390,6 +459,15 @@ export class Game {
     for (const s of this.shells) {
       const x = Math.round(s.x - cx);
       const y = Math.round(sy(s.y, cb));
+      if (s.kind === "slipper") {
+        const img = bake(SLIPPER);
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate((Math.floor(t * 12) % 4) * (Math.PI / 2) * Math.sign(s.vx || 1));
+        ctx.drawImage(img, -Math.floor(img.width / 2), -Math.floor(img.height / 2));
+        ctx.restore();
+        continue;
+      }
       ctx.fillStyle = "#c8323c";
       ctx.fillRect(x - Math.sign(s.vx) * 3, y - 1, 2, 2);
       ctx.fillStyle = "#f5a742";
@@ -412,7 +490,39 @@ export class Game {
       ctx.fillRect(Math.round(s.x - cx), Math.round(sy(s.y, cb)), 1, 1);
     }
     ctx.globalAlpha = 1;
-    this.drawPortrait(ctx);
+    drawWeatherFront(ctx, cx, cb, t, weather);
+    ctx.globalAlpha = 1;
+
+    const S = out.canvas.width / VIEW_W;
+    const W = VIEW_W * S;
+    const H = VIEW_H * S;
+    const ox = -Math.round((this.camX - cx) * S);
+    const oy = Math.round((this.camB - cb) * S);
+    const img = ctx.canvas;
+    out.setTransform(1, 0, 0, 1, 0, 0);
+    out.imageSmoothingEnabled = false;
+    out.drawImage(img, ox, oy, W, H);
+    // The sliver the shift uncovers (under one art pixel) repeats the edge pixels.
+    if (ox < 0) out.drawImage(img, VIEW_W - 1, 0, 1, VIEW_H, W + ox, oy, -ox, H);
+    if (oy > 0) out.drawImage(img, 0, 0, VIEW_W, 1, ox, 0, W, oy);
+    if (ox < 0 && oy > 0) out.drawImage(img, VIEW_W - 1, 0, 1, 1, W + ox, 0, -ox, oy);
+    out.setTransform(S, 0, 0, S, 0, 0);
+    this.drawPortrait(out);
+    out.setTransform(1, 0, 0, 1, 0, 0);
+  }
+
+  private weather(): WeatherView {
+    const w = this.gust;
+    return {
+      biome: this.biome,
+      rain: this.rain,
+      wind: w.wind,
+      windWarn: w.phase === "warn" ? w.dir * (1 - Math.max(0, w.until) / GUST_WARN) : 0,
+      flash: this.lightning,
+      bolts: this.bolts,
+      meteors: this.meteors,
+      aurora: this.biome === 3 ? 1 : 0,
+    };
   }
 
   // ── helpers ──────────────────────────────────────────────────────────────
@@ -441,6 +551,25 @@ export class Game {
         if (Math.abs(after.y - before.y) > 0.05) this.headDown = after.y < before.y;
       }
     }
+    // Branch selection: a dry limb creaks under the squirrel and soon shakes it off.
+    const on = tree.nodes[this.perch.edge];
+    if (on.depth > 0 && on.kind !== "leafy" && !this.tips.has(on.kind)) {
+      this.tips.add(on.kind);
+      this.emit({ type: "tip", tip: on.kind });
+    }
+    if (on.depth > 0 && on.kind === "dry" && !boss && !caught && this.stun === 0) {
+      const before = this.creak;
+      this.creak += dt;
+      this.creakOn = on.branch;
+      if (Math.floor(before / 0.45) !== Math.floor(this.creak / 0.45)) this.emit({ type: "creak" });
+      if (this.creak >= CREAK_MAX) {
+        this.creak = 0;
+        const p = perchPoint(tree, this.perch);
+        this.burst(p.x, p.y, 14, ["#a59a8a", "#655c52", "#d6cfc2"]);
+        this.hurt(24, "branch");
+      }
+    } else this.creak = Math.max(0, this.creak - dt * 1.5);
+
     const c = this.center();
     if (this.moving && this.combo >= 5 && this.rand() < 0.5) {
       this.sparks.push({ x: c.x, y: c.y, vx: 0, vy: 8, life: 0.5, color: GOLD_SPARKS[Math.floor(this.rand() * 3)] });
@@ -458,6 +587,7 @@ export class Game {
     if (boss) this.updateBoss(dt, c);
     else this.updateGrowth(dt, c);
     this.updateCrows(dt, c);
+    this.updateShots(dt);
 
     // The meter follows whichever nut is within reach, or the boss once it lands.
     if (this.stun > 0 || boss?.state === "caught") this.meter = null;
@@ -485,7 +615,7 @@ export class Game {
       const step = Math.min(this.pending, (10 + this.pending * 0.9) * dt, WIN_Y - tree.top);
       this.pending -= step;
       for (const id of tree.grow(step, this.t)) {
-        if (this.rand() < 0.08) this.trySpawn(tree.nodes[id]);
+        if (this.rand() < SPAWN_ON_GROW[tree.nodes[id].kind]) this.trySpawn(tree.nodes[id]);
       }
       const layer = layerAt(tree.top);
       if (layer > this.layer) {
@@ -580,11 +710,15 @@ export class Game {
         b.x += (tx - b.x) * k;
         b.y += (ty - b.y) * k;
         if (this.t >= b.nextShot) {
-          b.nextShot = this.t + lerp(1.2, 0.8, rage);
-          // Lobbed to land where the squirrel is now: keep moving.
+          b.nextShot = this.t + lerp(1.05, 0.72, rage);
+          // Lobbed to land where the squirrel is now: keep moving. Hurt, it throws a
+          // second one beside the first, so the dodge has to go the right way.
           const T = 1 + this.rand() * 0.3;
           const y = b.y - 12;
-          this.shells.push({ x: b.x, y, vx: (c.x - b.x) / T, vy: (c.y - y + 0.5 * SHELL_G * T * T) / T });
+          const side = this.rand() < 0.5 ? -1 : 1;
+          for (const dx of b.hp <= 2 ? [0, side * 22] : [0]) {
+            this.shells.push({ kind: "shell", x: b.x, y, vx: (c.x + dx - b.x) / T, vy: (c.y - y + 0.5 * SHELL_G * T * T) / T });
+          }
           this.emit({ type: "shoot" });
         }
         if (age > lerp(BOSS_HOVER, BOSS_HOVER * 0.7, rage)) {
@@ -603,7 +737,7 @@ export class Game {
       }
       case "land":
         b.y = b.to.y + Math.sin(this.t * 4) * 1.5;
-        if (age > lerp(5.2, 3.8, rage)) to("hover");
+        if (age > lerp(4.6, 3.3, rage)) to("hover");
         break;
       case "recoil":
         b.y += 60 * dt;
@@ -621,13 +755,19 @@ export class Game {
         return;
       }
     }
+  }
+
+  // The boss's burning shells and the granny's slippers: lobbed, they fall with gravity.
+  private updateShots(dt: number) {
     for (const s of this.shells) {
       s.vy -= SHELL_G * dt;
       s.x += s.vx * dt;
       s.y += s.vy * dt;
+      const c = this.center();
       if (Math.hypot(s.x - c.x, s.y - c.y) < 5) {
         s.y = -Infinity;
-        this.hurt(14);
+        if (s.kind === "slipper") this.hurt(6, "granny");
+        else this.hurt(14, "boss");
       }
     }
     this.shells = this.shells.filter((s) => s.y > this.camB - 30);
@@ -641,7 +781,7 @@ export class Game {
       this.flash = { at: { x: b.x, y: b.y }, m, bar, until: this.t + 0.5 };
       b.state = "recoil";
       this.emit({ type: "miss" });
-      this.hurt(20);
+      this.hurt(20, "boss");
       return;
     }
     b.hp--;
@@ -676,22 +816,33 @@ export class Game {
     return lo <= hi ? [lo, hi] : [-20, 20];
   }
 
-  // Hit by the boss: dazed for a moment, combo gone, slid down the tree.
-  private hurt(knock: number) {
+  // Hit while climbing: dazed for a moment, combo gone, slid down the tree.
+  private hurt(knock: number, by: Hazard) {
     if (this.stun > 0) return;
     this.stun = STUN;
     this.combo = 0;
     this.meter = null;
+    this.creak = 0;
     move(this.tree, this.perch, 0, -1, knock);
     const c = this.center();
     this.burst(c.x, c.y + 6, 12, ["#ffffff", "#ffe27a"]);
-    this.emit({ type: "hurt", by: "boss" });
+    this.emit({ type: "hurt", by });
+  }
+
+  // A hazard hit, wherever the squirrel is: knocked down the tree, or sent tumbling in the air.
+  private hit(by: Hazard, knock: number) {
+    const gl = this.glide;
+    if (!gl) return this.hurt(knock, by);
+    if (gl.phase !== "glide" || gl.tumble > 0) return;
+    gl.tumble = 1.1;
+    this.burst(gl.x, gl.y, 12, by === "crow" ? FEATHERS : ["#ffffff", "#ffe27a"]);
+    this.emit({ type: "hurt", by });
   }
 
   // Flying squirrel: off the treetop with the prize, all the way down to the grass.
   private startGlide() {
     const c = this.center();
-    this.glide = { x: c.x, y: c.y, vx: this.face * 40, vy: 90, tumble: 0, landed: -1 };
+    this.glide = { x: c.x, y: c.y, vx: this.face * 45, vy: 120, tumble: 0, phase: "leap", since: this.t, top: 0, nut: null };
     this.boss = null;
     this.shells = [];
     this.meter = null;
@@ -704,8 +855,30 @@ export class Game {
 
   private updateGlide(dt: number) {
     const gl = this.glide!;
-    if (gl.landed >= 0) {
-      const age = this.t - gl.landed;
+    const age = this.t - gl.since;
+    const nut = gl.nut;
+    if (nut) {
+      // The prize, let go just before touchdown, thumps down ahead and bounces once or twice.
+      nut.vy -= 420 * dt;
+      nut.x += nut.vx * dt;
+      nut.y += nut.vy * dt;
+      if (nut.y <= 0) {
+        nut.y = 0;
+        if (nut.vy < -70) {
+          this.burst(nut.x, 2, 10, ["#c9a27a", "#86c862", "#ffffff"]);
+          nut.vy *= -0.3;
+          nut.vx *= 0.6;
+        } else {
+          nut.vy = 0;
+          nut.vx *= Math.exp(-8 * dt);
+        }
+      }
+    }
+    if (gl.phase === "landed") {
+      // A short skid, then it shuffles clear of the prize and sits down beside it.
+      gl.vx *= Math.exp(-7 * dt);
+      gl.x += gl.vx * dt;
+      if (nut && age > 0.3 && Math.abs(nut.x - gl.x) < 26) gl.x -= Math.sign(nut.x - gl.x || this.face) * 40 * dt;
       if (Math.floor((age - dt) / 0.3) !== Math.floor(age / 0.3)) {
         this.burst(gl.x + (this.rand() - 0.5) * 160, 50 + this.rand() * 90, 16, GOLD_SPARKS);
       }
@@ -715,49 +888,183 @@ export class Game {
       }
       return;
     }
-    // A/D steer, S dives, W floats. A crow knocks it into a slow tumble.
+    // A/D steer, S dives, W floats. A crow, a bolt or a meteor knocks it into a slow tumble.
     const steer = +this.keys.right - +this.keys.left;
     gl.tumble = Math.max(0, gl.tumble - dt);
     const tumbling = gl.tumble > 0;
-    const fall = tumbling ? GLIDE.tumble : this.keys.down ? GLIDE.dive : this.keys.up ? GLIDE.brake : GLIDE.fall;
-    gl.vx += ((tumbling ? 0 : steer * GLIDE.steer) - gl.vx) * (1 - Math.exp(-3 * dt));
-    gl.vy += (-fall - gl.vy) * (1 - Math.exp(-2 * dt));
     if (steer && !tumbling) this.face = steer;
+    if (gl.phase === "leap") {
+      // A hop up off the treetop; the flaps snap open as it starts to fall.
+      gl.vy -= 320 * dt;
+      gl.vx += (steer * GLIDE.steer - gl.vx) * (1 - Math.exp(-2 * dt));
+      if (gl.vy < -40) {
+        gl.phase = "glide";
+        gl.since = this.t;
+      }
+    } else if (gl.phase === "flare") {
+      // Like a parachutist: pitch up, brake the fall, swing the feet under.
+      gl.vy += (-55 - gl.vy) * (1 - Math.exp(-4 * dt));
+      gl.vx *= Math.exp(-3.5 * dt);
+    } else {
+      const fall = tumbling ? GLIDE.tumble : this.keys.down ? GLIDE.dive : this.keys.up ? GLIDE.brake : GLIDE.fall;
+      const before = gl.vy;
+      gl.vy += (-fall - gl.vy) * (1 - Math.exp(-(this.keys.up ? 3 : 2) * dt));
+      // Pulling out of a dive turns the speed it sheds into a forward swoop.
+      if (this.keys.up && !tumbling && before < -GLIDE.fall) gl.vx += this.face * (gl.vy - before) * 0.7;
+      const fast = Math.abs(gl.vx) > GLIDE.steer + 5;
+      gl.vx += ((tumbling ? 0 : steer * GLIDE.steer) - gl.vx) * (1 - Math.exp(-(fast ? 1.2 : 3) * dt));
+      // Low enough: steady out of any tumble, let go of the prize and flare. Faster falls start it higher.
+      if (gl.y < 60 + Math.abs(gl.vy) * 0.12) {
+        gl.tumble = 0;
+        gl.phase = "flare";
+        gl.since = this.t;
+        gl.top = gl.y;
+        gl.nut = { x: gl.x, y: gl.y - NUT_HANG - 32, vx: gl.vx + this.face * 60, vy: Math.min(0, gl.vy * 0.6) };
+      }
+    }
     gl.x = Math.max(-GLIDE.range, Math.min(GLIDE.range, gl.x + gl.vx * dt));
     gl.y += gl.vy * dt;
 
     // Crows cross the glide path below, more of them higher up. Each is
     // launched to meet the squirrel's current course, so it has to swerve.
     const live = this.crows.filter((k) => k.state !== "leave").length;
-    if (gl.y > 220 && this.t >= this.nextCrow && live < Math.min(4, 1 + Math.floor((gl.y / WIN_Y) * 4))) {
-      this.nextCrow = this.t + 0.9 + this.rand() * 0.9;
+    if (gl.phase === "glide" && gl.y > 220 && this.t >= this.nextCrow && live < Math.min(4, 1 + Math.floor((gl.y / WIN_Y) * 4))) {
+      this.nextCrow = this.t + 0.75 + this.rand() * 0.75;
       const y = this.camB - 14;
       const T = (gl.y - y) / Math.max(60, -gl.vy);
       const face = this.rand() < 0.5 ? 1 : -1;
-      const speed = 45 + this.rand() * 35;
+      const speed = 50 + this.rand() * 38;
       const x = gl.x + gl.vx * T * 0.6 - face * speed * T + (this.rand() - 0.5) * 36;
       this.crows.push({ x, y, vx: face * speed, vy: 0, face, mode: "cross", state: "fly", since: this.t, target: null, carry: false });
     }
     for (const crow of this.crows) {
       crow.x += crow.vx * dt;
       crow.y += crow.vy * dt;
-      if (crow.state === "fly" && !tumbling && Math.hypot(crow.x - gl.x, crow.y - gl.y) < 10) {
-        gl.tumble = 1.1;
+      if (crow.state === "fly" && gl.phase === "glide" && !tumbling && Math.hypot(crow.x - gl.x, crow.y - gl.y) < 10) {
         this.leave(crow);
-        this.burst(gl.x, gl.y, 12, FEATHERS);
-        this.emit({ type: "hurt", by: "crow" });
+        this.hit("crow", 0);
       }
     }
     this.crows = this.crows.filter((k) => k.y < this.camB + VIEW_H + 60 && Math.abs(k.x - gl.x) < VIEW_W);
 
-    if (gl.y <= 0) {
-      gl.y = 0;
-      gl.vx = gl.vy = gl.tumble = 0;
-      gl.landed = this.t;
+    // Touchdown on both hind feet (a tumble that reaches the grass lands too).
+    const feet = SQUIRREL_FLARE[2];
+    if (gl.y <= feet.rows.length - feet.at[1]) {
+      gl.y = feet.rows.length - feet.at[1];
+      gl.vy = gl.tumble = 0;
+      gl.nut ??= { x: gl.x + this.face * 6, y: 4, vx: this.face * 40, vy: 0 };
+      gl.phase = "landed";
+      gl.since = this.t;
       this.endAt = this.t;
-      this.burst(gl.x, 6, 26, GOLD_SPARKS);
+      this.burst(gl.x, 2, 18, ["#c9a27a", "#86c862", "#ffffff"]);
+      this.burst(gl.x, 30, 14, GOLD_SPARKS);
       this.emit({ type: "landed" });
     }
+  }
+
+  // Weather by biome: gusts push the squirrel along its limb (or the glider
+  // sideways), lightning strikes a marked spot after a warning, meteors fly at
+  // where the squirrel was. The boss arena and the landing are calm.
+  private updateHazards(dt: number) {
+    const c = this.center();
+    const gl = this.glide;
+    const flying = gl?.phase === "leap" || gl?.phase === "glide";
+    this.biome = biomeAt(c.y);
+    if (!gl && !this.boss && this.biome > this.topBiome) {
+      this.topBiome = this.biome;
+      this.emit({ type: "biome", biome: this.biome });
+    }
+    const hz = this.boss || (gl && !flying) || this.granny.state === "gotcha" ? HAZARDS[0] : HAZARDS[this.biome];
+    this.rain += (hz.rain - this.rain) * (1 - Math.exp(-0.8 * dt));
+    this.lightning = Math.max(0, this.lightning - dt * 4);
+
+    // Gusts: calm → a warning → a few seconds of wind from one side.
+    const w = this.gust;
+    w.until -= dt;
+    if (hz.wind === 0) {
+      if (w.phase !== "calm") w.phase = "calm";
+      w.until = Math.max(w.until, 1.5);
+    } else if (w.phase === "calm" && w.until <= 0) {
+      w.phase = "warn";
+      w.until = GUST_WARN;
+      w.dir = this.rand() < 0.5 ? -1 : 1;
+      this.emit({ type: "gust" });
+    } else if (w.phase === "warn" && w.until <= 0) {
+      w.phase = "gust";
+      w.until = 2.2 + this.rand() * 1.3;
+    } else if (w.phase === "gust" && w.until <= 0) {
+      w.phase = "calm";
+      w.until = 4.5 + this.rand() * 4;
+    }
+    w.wind += ((w.phase === "gust" ? w.dir * hz.wind : 0) - w.wind) * (1 - Math.exp(-4 * dt));
+    if (Math.abs(w.wind) > 0.05) {
+      if (gl) {
+        if (flying) gl.vx += w.wind * WIND_GLIDE * dt;
+      } else if (this.stun === 0 && Math.abs(perchPoint(this.tree, this.perch).uy) < 0.75) {
+        move(this.tree, this.perch, Math.sign(w.wind), 0, WIND_PUSH * Math.abs(w.wind) * dt);
+      }
+    }
+
+    // Lightning: mostly right where the squirrel is (so it has to move), sometimes a
+    // limb nearby; for the glider, the spot it's heading for.
+    if (hz.bolt === 0) this.nextBolt = Math.max(this.nextBolt, this.t + 2);
+    else if (this.t >= this.nextBolt) {
+      this.nextBolt = this.t + hz.bolt * (0.7 + this.rand() * 0.6);
+      let at = { x: c.x, y: c.y };
+      if (gl) at = { x: gl.x + gl.vx * BOLT_WARN + (this.rand() - 0.5) * 30, y: gl.y + gl.vy * BOLT_WARN };
+      else if (this.rand() < 0.35) {
+        const near = this.tree.nodes.filter((n) => n.depth > 0 && n.len >= n.segLen && Math.hypot(n.x - c.x, n.y - c.y) < 70);
+        if (near.length) at = near[Math.floor(this.rand() * near.length)];
+      }
+      this.bolts.push({ x: at.x, y: at.y, age: 0, strike: false });
+      this.emit({ type: "zap" });
+    }
+    for (const b of this.bolts) {
+      b.age += dt;
+      if (b.strike || b.age < BOLT_WARN) continue;
+      b.strike = true;
+      b.age = 0;
+      this.lightning = 1;
+      this.emit({ type: "thunder" });
+      this.burst(b.x, b.y, 14, ["#ffffff", "#fff27a", "#9fdcf5"]);
+      const now = this.center();
+      if (Math.hypot(now.x - b.x, now.y - b.y) < BOLT_REACH) this.hit("bolt", 24);
+      // Nuts hanging by the strike are burnt off their stems.
+      const burnt = this.hanging.filter((nut) => {
+        const p = this.nutPoint(nut);
+        return Math.hypot(p.x - b.x, p.y - b.y) < BOLT_REACH;
+      });
+      for (const nut of burnt) {
+        const p = this.nutPoint(nut);
+        this.falling.push({ x: p.x, y: p.y, vy: 0, life: 1.2, kind: nut.kind });
+      }
+      this.hanging = this.hanging.filter((nut) => !burnt.includes(nut));
+    }
+    this.bolts = this.bolts.filter((b) => !b.strike || b.age < BOLT_LIFE);
+
+    // Meteors: they enter at the top of the view on a line through where the squirrel is now.
+    if (hz.meteor === 0 || gl) this.nextMeteor = Math.max(this.nextMeteor, this.t + 2);
+    else if (this.t >= this.nextMeteor) {
+      this.nextMeteor = this.t + hz.meteor * (0.6 + this.rand() * 0.8);
+      const vx = (this.rand() < 0.5 ? -1 : 1) * (55 + this.rand() * 35);
+      const vy = -(140 + this.rand() * 50);
+      const T = (this.camB + VIEW_H + 6 - c.y) / -vy;
+      this.meteors.push({ x: c.x - vx * T, y: c.y - vy * T, vx, vy, age: 0 });
+      this.emit({ type: "meteor" });
+    }
+    for (const m of this.meteors) {
+      m.age += dt;
+      if (m.age < METEOR_WARN) continue;
+      m.x += m.vx * dt;
+      m.y += m.vy * dt;
+      const now = this.center();
+      if (Math.hypot(m.x - now.x, m.y - now.y) < 7) {
+        m.age = Infinity;
+        this.burst(m.x, m.y, 16, ["#ffb347", "#fff2a8", "#ff6b3d"]);
+        this.hit("meteor", 18);
+      }
+    }
+    this.meteors = this.meteors.filter((m) => m.age < 8 && m.y > this.camB - 30);
   }
 
   private updateGranny(c: { x: number; y: number }, dt: number) {
@@ -772,8 +1079,19 @@ export class Game {
       g.x = Math.min(GRANNY_TO, g.x + GRANNY_SPEED * dt);
       if (g.x >= GRANNY_TO) {
         g.state = "stand";
+        g.nextThrow = this.t + 1.5;
         if (c.y >= GRANNY_REACH_Y) this.emit({ type: "safe" });
       }
+    }
+    // Out of her broom's reach but not out of range: off comes a slipper, lobbed at where the squirrel is.
+    if (g.state === "stand" && c.y >= GRANNY_REACH_Y && c.y < SLIPPER_RANGE_Y && this.t >= g.nextThrow) {
+      g.nextThrow = this.t + SLIPPER_EVERY * (0.85 + this.rand() * 0.3);
+      g.threw = this.t;
+      const T = 0.95 + this.rand() * 0.2;
+      const x = g.x + 8;
+      const y = 30;
+      this.shells.push({ kind: "slipper", x, y, vx: (c.x - x) / T, vy: (c.y - y + 0.5 * SHELL_G * T * T) / T });
+      this.emit({ type: "throw" });
     }
     // She swings at a squirrel that's close; anything under her broom is caught.
     g.swatting = Math.abs(c.x - g.x) < GRANNY_REACH_X + 20 && c.y < GRANNY_REACH_Y + 30;
@@ -790,7 +1108,7 @@ export class Game {
     const live = this.crows.filter((k) => k.state !== "leave").length;
     if (!this.boss && this.nuts >= 4 && this.t >= this.nextCrow && live < Math.min(4, 1 + Math.floor(p * 4))) {
       const nut = this.freeNut(c);
-      this.nextCrow = this.t + (nut ? lerp(16, 6, p) + this.rand() * 6 : 3);
+      this.nextCrow = this.t + (nut ? lerp(13, 5, p) + this.rand() * 5 : 3);
       if (nut) {
         // Enter from the side farther from the nut, so the player has a chance.
         const fromRight = this.nutPoint(nut).x - this.camX < VIEW_W / 2;
@@ -862,7 +1180,8 @@ export class Game {
     for (const nut of this.hanging) {
       if (this.crows.some((k) => k.target === nut)) continue;
       const p = this.nutPoint(nut);
-      const d = Math.hypot(p.x - from.x, p.y - from.y);
+      // Blossom limbs draw the crows first.
+      const d = Math.hypot(p.x - from.x, p.y - from.y) * (this.tree.nodes[nut.node].kind === "blossom" ? 0.5 : 1);
       const seen = p.x > this.camX && p.x < this.camX + VIEW_W && p.y > this.camB && p.y < this.camB + VIEW_H;
       if (seen && d < bd) [best, bd] = [nut, d];
     }
@@ -931,7 +1250,8 @@ export class Game {
       this.hanging = this.hanging.filter((h) => h !== low);
     }
     const r = this.rand();
-    const kind: NutKind = r < DIAMOND_CHANCE ? "diamond" : r < DIAMOND_CHANCE + GOLD_CHANCE ? "gold" : "plain";
+    const [diamond, gold] = n.kind === "dry" ? [0.05, 0.35] : [DIAMOND_CHANCE, GOLD_CHANCE];
+    const kind: NutKind = r < diamond ? "diamond" : r < diamond + gold ? "gold" : "plain";
     this.hanging.push({ node: n.id, kind });
     this.burst(n.x, n.y - 5, kind === "plain" ? 6 : 12, kind === "diamond" ? ICE_SPARKS : kind === "gold" ? GOLD_SPARKS : ["#b6f07a", "#ffffff"]);
     return true;
@@ -943,7 +1263,10 @@ export class Game {
     const picks: TreeNode[] = [];
     for (let i = nodes.length - 1; i >= 0 && picks.length < 40; i--) {
       const n = nodes[i];
-      if (n.depth > 0 && n.len >= n.segLen && n.y > this.tree.top - 160 && n.y > 20 && ok(n)) picks.push(n);
+      if (n.depth > 0 && n.len >= n.segLen && n.y > this.tree.top - 160 && n.y > 20 && ok(n)) {
+        picks.push(n);
+        if (n.kind === "blossom") picks.push(n, n); // blossoms bear more
+      }
     }
     return picks.length ? picks[Math.floor(this.rand() * picks.length)] : null;
   }
@@ -973,7 +1296,9 @@ export class Game {
       return;
     }
     const frame =
-      g.swatting && g.state !== "wait"
+      this.t - g.threw < 0.3
+        ? GRANNY_SWAT[1]
+        : g.swatting && g.state !== "wait"
         ? GRANNY_SWAT[Math.floor(this.t * 6) % GRANNY_SWAT.length]
         : g.state === "walk"
           ? GRANNY_WALK[Math.floor((g.x - GRANNY_FROM) / 3) % GRANNY_WALK.length]
@@ -1008,39 +1333,6 @@ export class Game {
     twinkle(ctx, gx, mid, img.height, this.t);
   }
 
-  private drawTree(ctx: CanvasRenderingContext2D, cx: number, cb: number) {
-    const tree = this.tree;
-    const vis: TreeNode[] = [];
-    for (const n of tree.nodes) {
-      if (n.parent < 0) continue;
-      const p = tree.nodes[n.parent];
-      if (Math.max(p.y, n.y) + 12 < cb || Math.min(p.y, n.y) - 12 > cb + VIEW_H) continue;
-      if (Math.max(p.x, n.x) + 12 < cx || Math.min(p.x, n.x) - 12 > cx + VIEW_W) continue;
-      vis.push(n);
-    }
-
-    // Leaves behind the wood: a clump on every limb node and the young trunk top.
-    const clumps = leafClumps();
-    for (const n of vis) {
-      if (n.depth === 0 && n.y < tree.top - 40) continue;
-      const age = this.t - n.born;
-      if (age < 0.3) continue;
-      ctx.globalAlpha = Math.min(1, (age - 0.3) / 0.5);
-      const j = (n.id * 7) % 5;
-      ctx.drawImage(clumps[n.id % clumps.length], Math.round(n.x - cx) - 5 + j - 2, Math.round(sy(n.y, cb)) - 6 + (j % 3) - 1);
-    }
-    ctx.globalAlpha = 1;
-
-    // Wood in two passes (outline, then fill) so limbs merge into one silhouette.
-    for (const pass of [0, 1]) {
-      for (const n of vis) {
-        const p = tree.nodes[n.parent];
-        const w = tree.thickness(n);
-        stamp(ctx, p.x - cx, sy(p.y, cb), n.x - cx, sy(n.y, cb), pass ? w : w + 2, pass ? BARK : BARK_OUT, n.depth === 0 && pass ? w : 0);
-      }
-    }
-  }
-
   private drawSquirrel(ctx: CanvasRenderingContext2D, cx: number, cb: number) {
     const P = DRESS_PAD;
     const c = this.center();
@@ -1051,19 +1343,39 @@ export class Game {
     if (gl) {
       const x = Math.round(gl.x - cx);
       const y = Math.round(sy(gl.y, cb));
+      const age = this.t - gl.since;
       const nut = bake(GOAL);
-      if (gl.landed >= 0) {
-        // Home on the grass, next to the prize.
-        ctx.drawImage(nut, x + this.face * 20 - 14, y - 32);
-        blit(ctx, dressed(SQUIRREL_HAPPY, this.outfit, this.coat), x - 10 - P, y - 16 - P, this.face < 0, false);
+      const left = this.face < 0;
+      // A frame placed by its body-centre pixel (mirrored along with the frame).
+      const pose = (rows: string[], at: readonly [number, number], flipX = left, flipY = false) => {
+        const ax = flipX ? rows[0].length - 1 - at[0] : at[0];
+        const ay = flipY ? rows.length - 1 - at[1] : at[1];
+        blit(ctx, dressed(rows, this.outfit, this.coat), x - ax - P, y - ay - P, flipX, flipY);
+      };
+      if (gl.nut) ctx.drawImage(nut, Math.round(gl.nut.x - cx) - 14, Math.round(sy(gl.nut.y, cb)) - 32);
+      if (gl.phase === "landed") {
+        // Knees bent from the touchdown, then home on the grass, sitting by the prize.
+        if (age < 0.45) return pose(SQUIRREL_FLARE[2].rows, SQUIRREL_FLARE[2].at);
+        const ground = Math.round(sy(0, cb));
+        const toNut = gl.nut ? gl.nut.x < gl.x : left;
+        blit(ctx, dressed(SQUIRREL_HAPPY, this.outfit, this.coat), x - (toNut ? 9 : 10) - P, ground - 16 - P, toNut, false);
         return;
       }
+      if (gl.phase === "flare") {
+        const f: Pose = SQUIRREL_FLARE[gl.y > gl.top * 0.62 ? 0 : gl.y > gl.top * 0.3 ? 1 : 2];
+        return pose(f.rows, f.at);
+      }
+      if (gl.phase === "leap") return pose(SQUIRREL_RUN[0], [10, 8]);
       // The prize hangs under the glider in its hind paws; a tumble spins it in quarter turns.
       const spin = gl.tumble > 0 ? Math.floor(this.t * 14) % 4 : 0;
-      ctx.drawImage(nut, x - 14 + (spin ? Math.round(Math.sin(this.t * 40)) : 0), y + 2);
-      const img = dressed(SQUIRREL_GLIDE[Math.floor(this.t * 6) % SQUIRREL_GLIDE.length], this.outfit, this.coat);
-      blit(ctx, img, x - 15 - P, y - 8 - P, this.face < 0 !== (spin === 2 || spin === 3), spin === 1 || spin === 2);
-      return;
+      ctx.drawImage(nut, x - 14 + (spin ? Math.round(Math.sin(this.t * 40)) : 0), y + NUT_HANG);
+      if (this.keys.down && !spin) {
+        const d = SQUIRREL_DIVE[Math.floor(this.t * 8) % SQUIRREL_DIVE.length];
+        return pose(d.rows, d.at);
+      }
+      // The flaps flutter faster the faster it falls.
+      const frame = SQUIRREL_GLIDE[Math.floor(this.t * (5 + Math.abs(gl.vy) / 50)) % SQUIRREL_GLIDE.length];
+      return pose(frame, GLIDE_AT, left !== (spin === 2 || spin === 3), spin === 1 || spin === 2);
     }
     const p = perchPoint(this.tree, this.perch);
     const step = Math.floor(this.walked / 5);
@@ -1133,6 +1445,9 @@ export class Game {
     const alarm =
       (this.granny.state !== "wait" && !this.boss && !this.glide && c.y < GRANNY_REACH_Y + 30) ||
       this.shells.some((s) => Math.hypot(s.x - c.x, s.y - c.y) < 50) ||
+      this.bolts.some((b) => !b.strike && Math.hypot(b.x - c.x, b.y - c.y) < BOLT_REACH * 2) ||
+      this.meteors.some((m) => Math.hypot(m.x - c.x, m.y - c.y) < 60) ||
+      this.creak > CREAK_MAX * 0.5 ||
       this.stun > 0 ||
       (this.glide?.tumble ?? 0) > 0;
     ctx.fillStyle = this.coat.key === "gold" ? "#ffd24a" : "#ffffff";
@@ -1160,25 +1475,6 @@ export class Game {
     ctx.fillRect(x + 1 + m.zl + third, y + 1, m.zr - m.zl - 2 * third, 9);
     ctx.fillStyle = missed ? "#ff4d4d" : "#ffffff";
     ctx.fillRect(x + 1 + bar, y + 1, 2, 9);
-  }
-}
-
-// A thick pixel line: square stamps along the segment. `shade` > 0 adds the
-// trunk's lit left edge and shadowed right edge.
-function stamp(ctx: CanvasRenderingContext2D, ax: number, ay: number, bx: number, by: number, size: number, color: string, shade: number) {
-  const steps = Math.max(1, Math.ceil(Math.max(Math.abs(bx - ax), Math.abs(by - ay))));
-  const h = size / 2;
-  for (let i = 0; i <= steps; i++) {
-    const x = Math.round(ax + ((bx - ax) * i) / steps - h);
-    const y = Math.round(ay + ((by - ay) * i) / steps - h);
-    ctx.fillStyle = color;
-    ctx.fillRect(x, y, size, size);
-    if (shade >= 4) {
-      ctx.fillStyle = BARK_LIGHT;
-      ctx.fillRect(x + 1, y, 1, size);
-      ctx.fillStyle = BARK_SHADE;
-      ctx.fillRect(x + size - 2, y, 2, size);
-    }
   }
 }
 
@@ -1215,33 +1511,11 @@ function blit(ctx: CanvasRenderingContext2D, img: HTMLCanvasElement, x: number, 
   ctx.restore();
 }
 
-// A handful of baked leaf clumps (11×9), lit from the upper left.
-let clumpCache: HTMLCanvasElement[] | null = null;
-function leafClumps() {
-  if (clumpCache) return clumpCache;
-  const r = mulberry32(99);
-  const W = 11;
-  const H = 9;
-  clumpCache = Array.from({ length: 6 }, () => {
-    const mask = Array.from({ length: W * H }, (_, i) => {
-      const dx = ((i % W) - 5) / 5.4;
-      const dy = (Math.floor(i / W) - 4) / 4.4;
-      return dx * dx + dy * dy < 0.72 + r() * 0.4;
-    });
-    const on = (x: number, y: number) => x >= 0 && y >= 0 && x < W && y < H && mask[y * W + x];
-    const c = document.createElement("canvas");
-    c.width = W;
-    c.height = H;
-    const g = c.getContext("2d")!;
-    for (let y = 0; y < H; y++) {
-      for (let x = 0; x < W; x++) {
-        if (!on(x, y)) continue;
-        g.fillStyle =
-          !on(x, y + 1) || !on(x + 1, y) ? "#2d5a27" : !on(x, y - 1) || !on(x - 1, y) || r() < 0.12 ? "#6aa84f" : "#3f7f35";
-        g.fillRect(x, y, 1, 1);
-      }
-    }
-    return c;
-  });
-  return clumpCache;
+function lowCanvas() {
+  const c = document.createElement("canvas");
+  c.width = VIEW_W;
+  c.height = VIEW_H;
+  const ctx = c.getContext("2d")!;
+  ctx.imageSmoothingEnabled = false;
+  return ctx;
 }

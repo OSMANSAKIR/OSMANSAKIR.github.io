@@ -39,3 +39,22 @@ export function altitudeKm(y: number): number {
   const prev = LAYERS[i - 1];
   return prev.km + ((Math.min(y, l.top) - prev.top) / (l.top - prev.top)) * (l.km - prev.km);
 }
+
+// One biome per atmosphere layer, each with a single hazard of its own, so they
+// never pile up: dry branches in the troposphere, wind in the stratosphere, a
+// rain storm with lightning in the mesosphere, meteors in the thermosphere, then
+// the boss in the exosphere. game.ts runs the hazards; weather.ts draws them.
+export const BIOMES = [
+  { key: "garden", from: 0 },
+  { key: "wind", from: LAYERS[0].top },
+  { key: "storm", from: LAYERS[1].top },
+  { key: "meteor", from: LAYERS[2].top },
+  { key: "space", from: LAYERS[3].top },
+] as const;
+export type BiomeKey = (typeof BIOMES)[number]["key"];
+
+export function biomeAt(y: number): number {
+  let i = 0;
+  while (i + 1 < BIOMES.length && y >= BIOMES[i + 1].from) i++;
+  return i;
+}

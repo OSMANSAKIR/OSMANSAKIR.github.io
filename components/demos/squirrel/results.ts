@@ -28,6 +28,8 @@ export function syntheticTimes(): number[] {
     let combo = 0;
     while (top < WIN_Y) {
       t += pace * (0.6 + r() * 0.8);
+      // Above the garden the weather knocks it back now and then (a gust, a bolt, a meteor, a dry limb).
+      if (top > 650 && r() < 0.1) t += 3 + r() * 3;
       const k = r();
       const kind = k < DIAMOND_CHANCE ? "diamond" : k < DIAMOND_CHANCE + GOLD_CHANCE ? "gold" : "plain";
       const p = kind === "diamond" ? hit * 0.3 : kind === "gold" ? hit * 0.8 : hit;
@@ -40,7 +42,7 @@ export function syntheticTimes(): number[] {
     t += 1.5 + 1.6;
     for (let hp = BOSS_HP; hp > 0; ) {
       t += 5 + r() * 3;
-      if (r() < hit * 0.9) hp--;
+      if (r() < hit * 0.85) hp--;
     }
     // The glide home: mostly cruising, some diving, a crow tumble or two.
     t += 1.5 + WIN_Y / (GLIDE.fall + r() * 0.6 * (GLIDE.dive - GLIDE.fall)) + r() * 3;

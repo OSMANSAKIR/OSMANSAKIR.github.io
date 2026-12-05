@@ -17,6 +17,7 @@
 !/tailwind.config.ts
 !/tsconfig.json
 !/scripts/
+!/itch/
 
 # Never publish design sources, anywhere in the tree.
 *.ai

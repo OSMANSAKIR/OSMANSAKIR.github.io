@@ -1,18 +1,20 @@
 // 8-bit sound engine for the squirrel game. Everything is synthesised live with Web Audio:
-// two pulse voices (PeriodicWave duty cycles), a triangle bass and a noise drum kit.
-// The music is an original 16-bar loop in C major (A: playful hook, B: tresillo arpeggios)
-// that gains layers, tempo and finally a key change up a tone as the tree climbs into space.
+// pulse voices (PeriodicWave duty cycles), triangle bass and plucks, and a soft noise kit.
+// The music is an original, unhurried 16-bar loop in C major with seventh chords: a warm
+// pad, a music-box arpeggio and a sparse melody, all through a gentle low-pass. Layers
+// fade in as the tree climbs; the tempo barely moves.
 
 export type Sfx =
   | "start" | "catch" | "perfect" | "gold" | "diamond" | "miss" | "combo"
   | "item" | "crow" | "steal" | "layer" | "granny" | "safe" | "caught" | "win"
-  | "hurt" | "boss" | "shoot" | "bosshit" | "glide";
+  | "hurt" | "boss" | "shoot" | "bosshit" | "glide"
+  | "biome" | "gust" | "zap" | "thunder" | "meteor" | "throw" | "creak";
 
 type Wave = PeriodicWave | "triangle"; // the only built-in shape we use
-type Ch = "lead" | "harmony" | "arp" | "bass" | "danger";
+type Ch = "lead" | "harmony" | "arp" | "bass" | "pad" | "danger";
 type Drum = "kick" | "snare" | "hat" | "crash" | "tick";
 type Ev = [step: number, midi: number, len: number]; // len in 16ths
-interface VoiceOpts { to?: number; vib?: number; rasp?: number; decay?: number }
+interface VoiceOpts { to?: number; vib?: number; rasp?: number; decay?: number; attack?: number; release?: number }
 interface Rig {
   ctx: AudioContext; master: GainNode; music: GainNode; sfx: GainNode;
   p12: PeriodicWave; p25: PeriodicWave; p50: PeriodicWave; noise: AudioBuffer;
@@ -21,7 +23,7 @@ interface Rig {
 const MASTER = 0.22;
 const LOOKAHEAD = 0.12; // seconds scheduled ahead of the audio clock
 const TIERS = [0.25, 0.45, 0.65, 0.85]; // level -> tier 0..4 (picked at bar starts only)
-const TEMPO = [[0, 112], [0.65, 126], [0.85, 138], [1, 140]]; // level -> bpm
+const TEMPO = [[0, 80], [1, 88]]; // level -> bpm
 const COMBO_STEPS = [0, 2, 4, 5, 7, 9, 11, 12, 14, 16, 17, 19]; // combo 1..12 climbs the major scale
 
 const mod = (a: number, n: number) => ((a % n) + n) % n;
@@ -29,27 +31,27 @@ const clamp01 = (v: number) => (Number.isFinite(v) ? Math.min(1, Math.max(0, v))
 const hz = (m: number) => 440 * 2 ** ((m - 69) / 12);
 const noop = () => {};
 
-// --- Song data (written in C; the top tier plays it in D) --------------------------------
-// One chord per bar. Bars 12-15 at the top tier swap in a heroic bVI-bVII-I cadence.
-const CHORDS = "C Am F G C Am Dm G F G Em Am Dm G C G".split(" ").map(chord);
-const EPIC_CHORDS = "Ab Bb C G".split(" ").map(chord);
+// --- Song data --------------------------------------------------------------------------
+// One chord per bar; QUALITY spells each kind as semitones above the root.
+const QUALITY: Record<string, number[]> = {
+  "": [0, 4, 7], m: [0, 3, 7], maj7: [0, 4, 7, 11], m7: [0, 3, 7, 10], "7": [0, 4, 7, 10],
+  m6: [0, 3, 7, 9], "6": [0, 4, 7, 9], "7sus": [0, 5, 7, 10],
+};
+const CHORDS = "Cmaj7 Am7 Dm7 G7 Cmaj7 Em7 Fmaj7 Fm6 Em7 A7 Dm7 G7sus Cmaj7 Am7 Fmaj7 G6".split(" ").map(chord);
 // Lead in 8th-note slots: note, "-" holds the previous note, "." rests.
 const LEAD = melody(`
-  C5 . E5 . G5 . E5 G5 | A5 - - . E5 . C5 . | A4 . C5 . F5 . C5 F5 | G5 - - . D5 . B4 . |
-  C5 . E5 . G5 . E5 D5 | C5 - - . E5 . A5 . | A5 . G5 . F5 . D5 . | B4 - - . D5 . A4 B4 |
-  C5 - - F5 - - A5 . | G5 - - D5 - - B4 . | B4 - - E5 - - G5 . | A5 - - E5 - - C5 . |
-  D5 - - F5 - - A5 . | G5 . F5 . D5 . B4 . | C5 - - E5 - - G5 . | F5 . D5 . B4 . G4 .`);
-const EPIC_LEAD = melody(`
-  Ab4 - - C5 - - Eb5 . | Bb4 - - D5 - - F5 . | G5 - - - - - - - | G5 . F5 . D5 . B4 .`);
-// Per-tier 16th-step patterns. Bass: R root, O octave, F fifth.
-const BASS = ["R...F...R.R.F...", "R..R..F.R..R..F.", "R..R..F.R..R..F.", "R.O.R.O.R.O.F.O.", "R.O.R.O.R.O.FOFO"];
+  E5 - - - G5 - - - | A5 - - - - - . . | F5 - - E5 D5 - - - | D5 - - - - - . . |
+  E5 - - - G5 - - - | B5 - - - A5 - G5 - | A5 - - - - - . . | . . . . . . . . |
+  G5 - - - E5 - - - | G5 - - - A5 - - - | F5 - - - E5 - D5 - | D5 - - - - - . . |
+  E5 - - - G5 - C6 - | B5 - - - A5 - - - | A5 - - - G5 - - - | G5 - - - - - . .`);
+// Per-tier 16th-step patterns. Bass: R root, F fifth, O octave.
+const BASS = ["R...............", "R.......F.......", "R.......F.....O.", "R.....F.R.....O.", "R.....F.R...F.O."];
 const BASS_IV: Record<string, number> = { R: 0, O: 12, F: 7 };
-const ARP = ["", "0123210123210123", "0123210123210123", "0123210123210123", "0123456543210123"]; // chord-tone index, 3 = octave
-const KICK = ["", "", "x.......x.......", "x.....x.x.......", "x.....x.x.x....."];
-const SNARE = ["", "", "....x.......x...", "....x.......x...", "....x.......x..x"];
-const HAT = ["", "", "x.x.x.x.x.x.x.x.", "xxxxxxxxxxxxxxxx", "xxxxxxxxxxxxxxxx"];
-const FILL = "....x.......xxxx"; // snare roll on the last bar of each phrase at the top tier
-const FILL3 = "....x.......x.xx";
+// Music box: chord-tone index per 16th (4+ = an octave up).
+const ARP = ["0.......2.......", "0...2...1...3...", "0...2...1...3...", "0.2.1.3.4.3.2.1.", "0.2.1.3.4.3.2.1."];
+const KICK = ["", "", "x.......x.......", "x.......x.......", "x.....x.x......."];
+const RIM = ["", "", "", "....x.......x...", "....x.......x..."];
+const SHAKER = ["", "", "..x...x...x...x.", "..x...x...x...x.", ".xx..xx..xx..xx."];
 
 function midi(n: string): number {
   const m = /^([A-G])(#|b)?(-?\d)$/.exec(n);
@@ -57,7 +59,10 @@ function midi(n: string): number {
   return 12 * (Number(m[3]) + 1) + [9, 11, 0, 2, 4, 5, 7]["ABCDEFG".indexOf(m[1])] + (m[2] === "#" ? 1 : m[2] === "b" ? -1 : 0);
 }
 function chord(name: string): [root: number, tones: number[]] {
-  return [mod(midi(name.replace("m", "") + "4"), 12), [0, name.endsWith("m") ? 3 : 4, 7]];
+  const m = /^([A-G][#b]?)(.*)$/.exec(name);
+  const tones = m && QUALITY[m[2]];
+  if (!tones) throw new Error(`bad chord ${name}`);
+  return [mod(midi(m[1] + "4"), 12), tones];
 }
 function melody(src: string): Ev[][] {
   return src.trim().split("|").map((bar) => {
@@ -252,6 +257,34 @@ export class Sound {
           this.drum("snare", t, 0.22, out);
           this.noise(out, t, 0.22, 0.12, "bandpass", 900, 1.5);
           break;
+        case "biome": // a soft chime: somewhere new
+          J(0, "E5 B5 E6:6", 0.09, a.p50, 0.09, 0, { vib: 0.01 });
+          J(0.05, "G5:8", 0.09, "triangle", 0.18);
+          break;
+        case "gust": // wind rising
+          this.noise(out, t, 1.4, 0.07, "bandpass", 500, 0.6);
+          this.noise(out, t + 0.5, 1.1, 0.06, "bandpass", 900, 0.8);
+          break;
+        case "zap": // static crackle: a strike is coming
+          for (let i = 0; i < 6; i++) this.noise(out, t + i * 0.13 + Math.random() * 0.05, 0.03, 0.08, "highpass", 5000);
+          this.voice(out, t, 1200, 0.9, a.p12, 0.025, { to: 2400 });
+          break;
+        case "thunder": // crack, then a low roll
+          this.noise(out, t, 0.12, 0.3, "highpass", 2000);
+          this.noise(out, t + 0.02, 1.4, 0.3, "lowpass", 260);
+          this.voice(out, t, 70, 0.8, "triangle", 0.35, { to: 38 });
+          break;
+        case "meteor": // a falling whistle
+          this.voice(out, t, 1800, 0.9, "triangle", 0.06, { to: 300 });
+          this.noise(out, t + 0.6, 0.5, 0.06, "bandpass", 700, 1);
+          break;
+        case "throw": // a slipper spinning through the air
+          this.noise(out, t, 0.25, 0.08, "bandpass", 1400, 2);
+          this.voice(out, t, 300, 0.12, a.p25, 0.06, { to: 500 });
+          break;
+        case "creak": // dry wood complaining
+          this.voice(out, t, 180 + Math.random() * 40, 0.16, a.p12, 0.07, { to: 120, rasp: 25 });
+          break;
         case "glide": // whoosh off the treetop
           this.noise(out, t, 0.8, 0.14, "bandpass", 650, 0.8);
           J(0.05, "G4 C5 E5 G5 C6:6", 0.05, a.p25, 0.18, 0, { vib: 0.01 });
@@ -302,8 +335,14 @@ export class Sound {
     const noise = c.createBuffer(1, c.sampleRate * 2, c.sampleRate);
     const data = noise.getChannelData(0);
     for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+    // The music goes through a gentle low-pass: rounder, calmer pulse tones.
+    const soft = c.createBiquadFilter();
+    soft.type = "lowpass";
+    soft.frequency.value = 2200;
+    soft.Q.value = 0.4;
+    soft.connect(master);
     this.a = {
-      ctx: c, master, music: bus(0.7, master), sfx: bus(0.9, master), noise,
+      ctx: c, master, music: bus(0.8, soft), sfx: bus(0.9, master), noise,
       p12: pulseWave(c, 0.125), p25: pulseWave(c, 0.25), p50: pulseWave(c, 0.5),
     };
     return true;
@@ -331,47 +370,48 @@ export class Sound {
 
   private scheduleStep(t: number): void {
     const a = this.a as Rig, { step, bar } = this;
-    if (step === 0) {
-      this.tier = tierOf(this.level);
-      if (bar % 8 === 0) this.key = this.tier === 4 ? 2 : 0; // modulate only at section starts
-    }
-    const tier = this.tier, k = this.key, d16 = 15 / this.bpm;
-    const alt = tier === 4 && bar >= 12;
-    const [root, tones] = alt ? EPIC_CHORDS[bar - 12] : CHORDS[bar];
+    if (step === 0) this.tier = tierOf(this.level);
+    const tier = this.tier, d16 = 15 / this.bpm;
+    const [root, tones] = CHORDS[bar];
 
-    for (const [s, m, len] of alt ? EPIC_LEAD[bar - 12] : LEAD[bar]) {
-      if (s !== step) continue;
-      const dur = (tier < 2 && len <= 2 ? 1.2 : len * 0.92) * d16; // staccato in the garden, legato higher up
-      this.note("lead", t, m + k + (tier === 4 ? 12 : 0), dur, tier < 3 ? a.p50 : a.p25, tier === 4 ? 0.16 : 0.2, { vib: 0.012 });
-      if (tier >= 3) this.note("harmony", t, below(m, root, tones) + k, dur, a.p50, 0.1);
+    // Pad: the whole chord, swelling in and out over the bar.
+    if (step === 0) {
+      for (const tone of tones) {
+        const pc = mod(root + tone, 12); // voiced between E3 and G4
+        this.note("pad", t, 60 + pc - (pc > 7 ? 12 : 0), 16 * d16, a.p50, 0.03, { attack: 0.6, release: 0.5 });
+      }
+    }
+
+    if (tier >= 1) {
+      for (const [s, m, len] of LEAD[bar]) {
+        if (s !== step) continue;
+        this.note("lead", t, m, len * 0.95 * d16, "triangle", 0.2, { vib: 0.008, attack: 0.03, release: 0.12 });
+        if (tier >= 3) this.note("harmony", t, below(m, root, tones), len * 0.9 * d16, a.p50, 0.035, { attack: 0.05, release: 0.15 });
+      }
     }
 
     const pat = BASS[tier], b = pat[step];
     if (b !== ".") {
       let n = step + 1;
       while (n < 16 && pat[n] === ".") n++;
-      this.note("bass", t, bassRoot(root) + BASS_IV[b] + k, (n - step) * d16 * (tier ? 0.85 : 0.6), "triangle", 0.45);
+      this.note("bass", t, bassRoot(root) + BASS_IV[b], (n - step) * d16 * 0.9, "triangle", 0.3, { attack: 0.02, release: 0.1 });
     }
 
-    if (tier >= 1) {
-      const i = Number(ARP[tier][step]);
-      const base = tier === 4 ? 55 + mod(root - 7, 12) : 60 + root;
-      this.note("arp", t, base + tones[i % 3] + 12 * Math.floor(i / 3) + k, d16 * 0.8, a.p12, 0.06);
+    const i = Number(ARP[tier][step]);
+    if (!Number.isNaN(i)) {
+      const n = tones.length;
+      this.note("arp", t, 72 + root + tones[i % n] + 12 * Math.floor(i / n), d16 * 3, "triangle", 0.07, { decay: 0.12 });
     }
 
-    if (tier >= 2) {
-      const run = this.run as GainNode;
-      const snare = tier === 4 && bar % 4 === 3 ? FILL : tier === 3 && bar % 8 === 7 ? FILL3 : SNARE[tier];
-      if (KICK[tier][step] === "x") this.drum("kick", t, 0.5, run);
-      if (snare[step] === "x") this.drum("snare", t, step > 12 ? 0.14 + 0.03 * (step - 12) : 0.22, run);
-      if (HAT[tier][step] === "x") this.drum("hat", t, step % 2 ? 0.035 : 0.06, run);
-      if (tier === 4 && step === 0 && bar % 8 === 0) this.drum("crash", t, 0.1, run);
-    }
+    const run = this.run as GainNode;
+    if (KICK[tier]?.[step] === "x") this.drum("kick", t, 0.22, run);
+    if (RIM[tier]?.[step] === "x") this.drum("tick", t, 0.05, run);
+    if (SHAKER[tier]?.[step] === "x") this.drum("hat", t, 0.018, run);
 
-    // Granny is coming: low pulsing ostinato + ticking hats, faded by the danger bus.
+    // Something's coming (granny, the boss): a low heartbeat under the music, faded by the danger bus.
     if (this.danger > 0.001 && this.dangerBus) {
-      if (step % 2 === 0) this.note("danger", t, bassRoot(root) + 12 + k, d16 * 0.9, a.p25, step % 4 ? 0.07 : 0.14);
-      this.drum("tick", t, step % 4 ? 0.03 : 0.06, this.dangerBus);
+      if (step % 4 === 0) this.note("danger", t, bassRoot(root) + 12, d16 * 1.5, a.p25, step % 8 ? 0.05 : 0.09);
+      if (step % 2 === 0) this.drum("tick", t, step % 4 ? 0.015 : 0.03, this.dangerBus);
     }
   }
 
@@ -406,13 +446,14 @@ export class Sound {
       lfo.start(t);
       lfo.stop(end + 0.12);
     }
+    const atk = o.attack ?? 0.005;
     g.gain.setValueAtTime(0, t);
-    g.gain.linearRampToValueAtTime(vol, t + 0.005);
-    g.gain.setTargetAtTime(o.decay ? 0 : vol * 0.7, t + 0.005, o.decay ?? 0.08);
-    g.gain.setTargetAtTime(0, end, 0.015);
+    g.gain.linearRampToValueAtTime(vol, t + atk);
+    g.gain.setTargetAtTime(o.decay ? 0 : vol * 0.7, t + atk, o.decay ?? 0.08);
+    g.gain.setTargetAtTime(0, end, o.release ? o.release / 3 : 0.015);
     osc.connect(g).connect(dest);
     osc.start(t);
-    osc.stop(end + 0.12);
+    osc.stop(end + 0.12 + (o.release ?? 0));
   }
 
   private noise(dest: AudioNode, t: number, dur: number, vol: number, type: BiquadFilterType, freq: number, q = 0.7): void {
