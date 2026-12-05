@@ -6,13 +6,14 @@ import { LanguageProvider, useLanguage } from "@/context/LanguageContext";
 function App() {
   const { lang, setLang } = useLanguage();
   return (
-    <div className="itch-stage relative">
+    <div className="itch-stage relative [container-type:inline-size]">
       <SquirrelTree chart={false} />
       <button
         onClick={() => setLang(lang === "tr" ? "en" : "tr")}
         // Keep focus on the stage, or the game would pause.
         onMouseDown={(e) => e.preventDefault()}
-        className="font-pixel absolute bottom-[1.5%] right-[2%] text-[max(10px,1.2vw)] text-white/80 hover:text-white"
+        // Top right, beside the mute button: itch's fullscreen button sits in the bottom-right corner.
+        className="font-pixel absolute right-[6%] top-[3%] z-10 flex h-[2.2em] items-center px-[0.3em] text-[max(10px,1.45cqw)] text-white/90 hover:text-white [filter:drop-shadow(0_2px_0_#000)]"
       >
         {lang === "tr" ? "EN" : "TR"}
       </button>
