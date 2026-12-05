@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { Pixelify_Sans } from "next/font/google";
 import { useLanguage } from "@/context/LanguageContext";
@@ -8,7 +8,7 @@ import { BOSS_HP, Game, type GameEvent } from "@/components/demos/squirrel/game"
 import { submitTime } from "@/components/demos/squirrel/results";
 import { Sound } from "@/components/demos/squirrel/sound";
 import SqDistribution from "@/components/demos/squirrel/SqDistribution";
-import type { WearKind } from "@/components/demos/squirrel/sprites";
+import { NUT, NUT_DIAMOND, NUT_GOLD, bake, type WearKind } from "@/components/demos/squirrel/sprites";
 import { LAYERS, VIEW_H, VIEW_W, WIN_Y, altitudeKm, layerAt } from "@/components/demos/squirrel/world";
 
 const pixel = Pixelify_Sans({ subsets: ["latin", "latin-ext"] });
@@ -19,7 +19,8 @@ const T = {
     intro: [
       "Eyvah, nine süpürgesini kaptı ve seni yakalamaya geliyor! İlk fındığı hemen kap, ağaç büyüsün, yukarı kaç.",
       "Sincabı W A S D ile dallarda gezdir. Fındığın yanına gelince üstünde bir kutu belirir; gidip gelen çubuğu yeşil alanda durdurmak için BOŞLUK tuşuna bas. Kaçırırsan fındık düşer.",
-      "Arka arkaya tutturdukça kombo büyür, ağaç daha hızlı uzar. Kargalar fındıklarını çalmasın! Ekzosferdeki kozmik fındığı yakala, sonra uçan sincap olup yere süzül.",
+      "Arka arkaya tutturdukça çarpan büyür, ağaç daha hızlı uzar. Kargalar fındıklarını çalmasın! Çiçekli dallarda fındık bol ama kargalar da orada; kuru dallarda altın fındık var ama üstünde oyalanırsan seni silkeler.",
+      "Her katmanın kendi tehlikesi var: troposferde kuru dallar, stratosferde rüzgâr, mezosferde fırtına, termosferde göktaşları. Ekzosferdeki kozmik fındığı yakala, sonra uçan sincap olup yere süzül.",
     ],
     keyboard: "Klavye ile oynanır · M: sesi aç/kapat",
     start: "Başla",
@@ -48,7 +49,12 @@ const T = {
     boss: "Kozmik fındık uyandı! Dala konunca yakala!",
     bossName: "Kozmik Fındık",
     bossHit: (hp: number) => (hp ? `Vurdun! ${hp} kaldı` : "Kozmik fındık senin!"),
-    hurt: { crow: "Karga çarptı!", boss: "Sarsıldın!" },
+    hurt: { crow: "Karga çarptı!", boss: "Sarsıldın!", granny: "Terlik yedin!", branch: "Kuru dal seni silkeledi!", bolt: "Yıldırım çarptı!", meteor: "Göktaşı çarptı!" },
+    mult: "Çarpan",
+    biomes: ["Troposfer", "Stratosfer: rüzgâr!", "Mezosfer: fırtına!", "Termosfer: göktaşları!", "Ekzosfer"],
+    tips: { dry: "Kuru dal: altın fındık bol ama çabuk silkeler!", blossom: "Çiçekli dal: bol fındık, kargalar da bayılır!" },
+    gust: "Rüzgâr geliyor!",
+    throw: "Terlik geliyor!",
     glide: "Uçan sincap! Yere süzül",
     goGlide: "A D: yön · S: dalış · W: süzül",
     landed: "Eve döndün!",
@@ -71,7 +77,8 @@ const T = {
     intro: [
       "Uh-oh, granny grabbed her broom and she's coming for you! Grab the first nut fast, let the tree grow, and climb out of reach.",
       "Move the squirrel along the branches with W A S D. Next to a nut a box appears above it; press SPACE to stop the sweeping bar on the green zone. Miss, and the nut falls.",
-      "Catch in a row to build a combo and grow faster. Don't let the crows steal your nuts! Catch the cosmic hazelnut in the exosphere, then glide home as a flying squirrel.",
+      "Catch in a row to raise the multiplier and grow faster. Don't let the crows steal your nuts! Blossoming branches bear more nuts but draw the crows; dry ones hold golden nuts but shake you off if you linger.",
+      "Every layer has its own hazard: dry branches in the troposphere, wind in the stratosphere, a storm in the mesosphere, meteors in the thermosphere. Catch the cosmic hazelnut in the exosphere, then glide home as a flying squirrel.",
     ],
     keyboard: "Played with a keyboard · M: sound on/off",
     start: "Start",
@@ -100,7 +107,12 @@ const T = {
     boss: "The cosmic nut woke up! Catch it when it lands!",
     bossName: "Cosmic Hazelnut",
     bossHit: (hp: number) => (hp ? `Hit! ${hp} to go` : "The cosmic nut is yours!"),
-    hurt: { crow: "Crow hit!", boss: "Knocked off!" },
+    hurt: { crow: "Crow hit!", boss: "Knocked off!", granny: "Slippered!", branch: "The dry branch shook you off!", bolt: "Struck by lightning!", meteor: "Hit by a meteor!" },
+    mult: "Multiplier",
+    biomes: ["Troposphere", "Stratosphere: wind!", "Mesosphere: storm!", "Thermosphere: meteors!", "Exosphere"],
+    tips: { dry: "Dry branch: golden nuts, but it shakes you off fast!", blossom: "Blossoms: lots of nuts, and the crows love them!" },
+    gust: "Wind coming!",
+    throw: "Incoming slipper!",
     glide: "Flying squirrel! Glide down",
     goGlide: "A D: steer · S: dive · W: float",
     landed: "Home safe!",
@@ -133,6 +145,20 @@ const KEYS: Record<string, keyof Game["keys"]> = {
 
 const BAND_COLORS = ["#8ecbf0", "#4a78c0", "#2d2f7e", "#17173a"];
 const MUTE_KEY = "hazelnut-tree-muted";
+// The canvas is VIEW_W·SCALE wide so the camera can move by quarter art pixels.
+const SCALE = 4;
+
+// HUD lettering: orange with a thin black outline and a drop shadow. --o is the
+// outline width; in em, so it follows each line's own size (it resolves where used).
+const ORANGE = "#ff9a2e";
+const OUTLINE = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1], [0, 2]]
+  .map(([x, y]) => `calc(var(--o) * ${x}) calc(var(--o) * ${y}) 0 #000`)
+  .join(", ");
+const INK: CSSProperties = { color: ORANGE, textShadow: OUTLINE, fontWeight: 600 };
+const BAD: CSSProperties = { color: "#ff6b6b", textShadow: OUTLINE, fontWeight: 600 };
+const ART_PX = { "--o": "max(1px, 0.065em)" } as CSSProperties;
+// SFX-only events: no toast.
+const QUIET = new Set<GameEvent["type"]>(["shoot", "zap", "thunder", "meteor", "creak", "throw", "gust"]);
 
 type Phase = "intro" | "play" | "paused" | "won" | "caught";
 type Hud = ReturnType<Game["hud"]> & { time: number };
@@ -143,6 +169,7 @@ const EMPTY_HUD: Hud = {
   diamonds: 0,
   perfects: 0,
   combo: 0,
+  mult: 1,
   maxCombo: 0,
   found: [],
   top: 0,
@@ -151,10 +178,12 @@ const EMPTY_HUD: Hud = {
   danger: 0,
   stage: "climb",
   bossHp: 0,
+  biome: 0,
   time: 0,
 };
 
-export default function SquirrelTree() {
+/** The game in its 16:9 stage. `chart`: the "where do you stand" curve under it after a win. */
+export default function SquirrelTree({ chart = true }: { chart?: boolean }) {
   const { lang } = useLanguage();
   const t = T[lang];
   const stageRef = useRef<HTMLDivElement>(null);
@@ -166,6 +195,7 @@ export default function SquirrelTree() {
   const [hud, setHud] = useState<Hud>(EMPTY_HUD);
   const [muted, setMuted] = useState(false);
   const [toast, setToast] = useState<{ id: number; text: string; bad?: boolean } | null>(null);
+  const [icons, setIcons] = useState<{ nut: string; gold: string; diamond: string } | null>(null);
 
   if (!gameRef.current) gameRef.current = new Game((e) => onEvent.current(e));
 
@@ -183,10 +213,10 @@ export default function SquirrelTree() {
     if (e.type === "catch") {
       sound?.sfx(e.kind === "diamond" ? "diamond" : e.kind === "gold" ? "gold" : e.perfect ? "perfect" : "catch", { combo: e.combo });
       if (e.combo >= 2) sound?.sfx("combo", { combo: e.combo });
-    } else {
+    } else if (e.type !== "tip") {
       sound?.sfx(e.type === "landed" ? "win" : e.type);
     }
-    if (e.type === "shoot") return;
+    if (QUIET.has(e.type)) return;
     const text =
       e.type === "catch"
         ? (e.kind === "diamond" ? t.diamond : e.kind === "gold" ? t.gold : e.perfect ? t.perfect : t.hit) +
@@ -199,9 +229,18 @@ export default function SquirrelTree() {
               ? t.bossHit(e.hp)
               : e.type === "hurt"
                 ? t.hurt[e.by]
-                : t[e.type];
+                : e.type === "biome"
+                  ? t.biomes[e.biome]
+                  : e.type === "tip"
+                    ? t.tips[e.tip]
+                    : t[e.type as "miss" | "granny" | "safe" | "crow" | "steal" | "boss" | "glide" | "landed"];
     setToast({ id: performance.now(), text, bad: ["miss", "granny", "crow", "steal", "hurt"].includes(e.type) });
   };
+
+  // The HUD's nut icons are the game's own sprites (canvas only exists in the browser).
+  useEffect(() => {
+    setIcons({ nut: bake(NUT).toDataURL(), gold: bake(NUT_GOLD).toDataURL(), diamond: bake(NUT_DIAMOND).toDataURL() });
+  }, []);
 
   // Sound preference is a per-viewer convenience; storage may be unavailable.
   useEffect(() => {
@@ -319,8 +358,10 @@ export default function SquirrelTree() {
             setPhase("paused");
           }
         }}
-        className={`${pixel.className} relative w-full aspect-[16/9] overflow-hidden bg-black text-white outline-none select-none [container-type:inline-size]`}
+        className={`${pixel.className} relative mx-auto aspect-[16/9] overflow-hidden bg-black text-white outline-none select-none [container-type:inline-size]`}
         style={{
+          // Never taller than the window (wide monitors), minus --stage-gap for the site's floating nav.
+          width: "min(100%, calc((100svh - var(--stage-gap, 96px)) * 16 / 9))",
           borderRadius: "clamp(14px, 1.8vw, 32px)",
           // @ts-expect-error -- corner-shape isn't in TS CSS typings yet
           cornerShape: "squircle",
@@ -328,55 +369,52 @@ export default function SquirrelTree() {
       >
         <canvas
           ref={canvasRef}
-          width={VIEW_W}
-          height={VIEW_H}
+          width={VIEW_W * SCALE}
+          height={VIEW_H * SCALE}
           className="absolute inset-0 h-full w-full"
           style={{ imageRendering: "pixelated" }}
         />
 
-        <div className="absolute inset-0 text-[max(10px,1.45cqw)]">
+        <div className="absolute inset-0 text-[max(10px,1.45cqw)]" style={ART_PX}>
           {phase !== "intro" && (
             <>
-              <div className="absolute left-[3%] top-[4%] leading-tight [text-shadow:0_2px_0_#000]">
-                <div>
-                  {t.nuts}: {hud.nuts}
+              <div className="absolute left-[3%] top-[4%] leading-none" style={INK}>
+                <div className="flex items-center gap-[0.35em] text-[1.7em]">
+                  {icons && <img src={icons.nut} alt="" className="h-[0.9em] w-auto" style={{ imageRendering: "pixelated" }} />}
+                  <span aria-label={t.nuts}>{hud.nuts}</span>
                 </div>
-                {hud.golds > 0 && (
-                  <div className="text-[#ffe27a]">
-                    {t.golds}: {hud.golds}
-                  </div>
-                )}
-                {hud.diamonds > 0 && (
-                  <div className="text-[#9ff3ff]">
-                    {t.diamonds}: {hud.diamonds}
-                  </div>
-                )}
-                {hud.combo >= 2 && (
-                  <div className="text-[#f5a742]">
-                    {t.combo} ×{hud.combo}
-                  </div>
-                )}
-                <div className="mt-[0.4em]">
-                  {t.height}: {alt(hud.top)}
+                <div className="mt-[0.45em]">
+                  {t.mult} ×{hud.mult.toLocaleString(lang === "tr" ? "tr-TR" : "en-US", { minimumFractionDigits: 2 })}
+                  {hud.combo >= 2 && <span className="ml-[0.4em] text-[#ffe27a]">{t.combo} {hud.combo}</span>}
                 </div>
-                {hud.stage === "glide" ? (
-                  <div className="opacity-80">
-                    {t.altitude}: {alt(hud.squirrel)}
+                {(hud.golds > 0 || hud.diamonds > 0) && (
+                  <div className="mt-[0.45em] flex items-center gap-[0.4em]">
+                    {hud.golds > 0 && icons && <img src={icons.gold} alt={t.golds} className="h-[1.1em] w-auto" style={{ imageRendering: "pixelated" }} />}
+                    {hud.golds > 0 && <span>{hud.golds}</span>}
+                    {hud.diamonds > 0 && icons && <img src={icons.diamond} alt={t.diamonds} className="ml-[0.3em] h-[1.1em] w-auto" style={{ imageRendering: "pixelated" }} />}
+                    {hud.diamonds > 0 && <span>{hud.diamonds}</span>}
                   </div>
-                ) : (
-                  <div className="opacity-80">{t.layers[layerAt(hud.top)]}</div>
+                )}
+                <div className="mt-[0.7em] text-[0.85em]">
+                  {hud.stage === "glide" ? `${t.altitude} ${alt(hud.squirrel)}` : `${t.height} ${alt(hud.top)} · ${t.layers[layerAt(hud.top)]}`}
+                </div>
+              </div>
+              {/* The run's clock, always in view; the boss bar hangs under it. */}
+              <div className="absolute left-1/2 top-[3%] w-[34%] -translate-x-1/2 text-center leading-none" style={INK}>
+                <div className="text-[2em] tabular-nums" aria-label={t.time}>
+                  {clock(hud.time)}
+                </div>
+                {hud.stage === "boss" && (
+                  <>
+                    <div className="mt-[0.5em]">{t.bossName}</div>
+                    <div className="mt-[0.3em] flex gap-[3%] bg-black p-[calc(var(--o)*1)]" style={{ boxShadow: `0 0 0 var(--o) ${ORANGE}, 0 0 0 calc(var(--o) * 2) #000` }}>
+                      {Array.from({ length: BOSS_HP }, (_, i) => (
+                        <div key={i} className="h-[0.6em] flex-1" style={{ background: i < hud.bossHp ? "#ff7a3d" : "#3a1a12" }} />
+                      ))}
+                    </div>
+                  </>
                 )}
               </div>
-              {hud.stage === "boss" && (
-                <div className="absolute left-1/2 top-[4%] w-[34%] -translate-x-1/2 text-center [text-shadow:0_2px_0_#000]">
-                  <div className="text-[#ffb36b]">{t.bossName}</div>
-                  <div className="mt-[0.25em] flex gap-[3%] border-2 border-white bg-black p-[2px]">
-                    {Array.from({ length: BOSS_HP }, (_, i) => (
-                      <div key={i} className="h-[0.6em] flex-1" style={{ background: i < hud.bossHp ? "#ff7a3d" : "#3a1a12" }} />
-                    ))}
-                  </div>
-                </div>
-              )}
               {/* Altimeter: the four layers below the goal, tree top and squirrel marked. */}
               <div className="absolute right-[2.5%] top-[15%] h-[72%] w-[1.2%] min-w-[4px] border border-white/60 flex flex-col-reverse">
                 {LAYERS.slice(0, 4).map((l, i) => (
@@ -389,9 +427,21 @@ export default function SquirrelTree() {
                 <div className="absolute -left-[60%] -right-[60%] h-[2px] bg-[#7dd35a]" style={{ bottom: mark(hud.top) }} />
                 <div className="absolute -left-[30%] -right-[30%] h-[2px] bg-[#f08a3a]" style={{ bottom: mark(hud.squirrel) }} />
               </div>
-              {phase === "play" && (hud.meter || hud.nuts === 0 || hud.stage === "glide") && (
-                <div className="absolute inset-x-0 bottom-[4%] text-center [text-shadow:0_2px_0_#000]">
-                  {hud.meter ? <span className="border border-white px-[0.5em]">{t.goSpace}</span> : hud.stage === "glide" ? t.goGlide : t.goMove}
+              {phase === "play" && (hud.meter || (hud.nuts === 0 && hud.stage === "climb") || hud.stage === "glide") && (
+                <div className="absolute inset-x-0 bottom-[4%] text-center" style={INK}>
+                  {hud.meter ? (
+                    // A keycap: dark face, orange rim, black edge, a darker lip at the bottom.
+                    <span
+                      className="inline-block bg-[#2a1608] px-[0.9em] pb-[0.35em] pt-[0.2em] leading-none"
+                      style={{ boxShadow: `inset 0 calc(var(--o) * -2) 0 #120903, 0 0 0 var(--o) ${ORANGE}, 0 0 0 calc(var(--o) * 2) #000, 0 calc(var(--o) * 3) 0 calc(var(--o) * 1) #000` }}
+                    >
+                      {t.goSpace}
+                    </span>
+                  ) : hud.stage === "glide" ? (
+                    t.goGlide
+                  ) : (
+                    t.goMove
+                  )}
                 </div>
               )}
             </>
@@ -422,8 +472,8 @@ export default function SquirrelTree() {
                 initial={{ y: 8, opacity: 0 }}
                 animate={{ y: 0, opacity: 1 }}
                 exit={{ y: -8, opacity: 0 }}
-                className="absolute inset-x-0 top-[17%] text-center text-[1.5em] [text-shadow:0_3px_0_#000]"
-                style={{ color: toast.bad ? "#ff6b6b" : "#ffe27a" }}
+                className="absolute inset-x-0 top-[19%] text-center text-[1.5em]"
+                style={toast.bad ? BAD : INK}
               >
                 {toast.text}
               </motion.div>
@@ -431,11 +481,13 @@ export default function SquirrelTree() {
           </AnimatePresence>
 
           {phase !== "play" && (
-            <div className="absolute inset-0 flex items-center justify-center bg-black/55 p-[5%] text-center">
+            <div className="absolute inset-0 flex items-center justify-center bg-black/55 p-[5%] text-center" style={ART_PX}>
               <div className="max-w-[38em]">
                 {phase === "intro" && (
                   <>
-                    <h2 className="text-[2.2em] leading-none">{t.title}</h2>
+                    <h2 className="text-[2.2em] leading-none" style={INK}>
+                      {t.title}
+                    </h2>
                     {t.intro.map((line) => (
                       <p key={line} className="mt-[0.6em] opacity-90 leading-snug">
                         {line}
@@ -444,18 +496,29 @@ export default function SquirrelTree() {
                     <p className="mt-[0.6em] opacity-60">{t.keyboard}</p>
                   </>
                 )}
-                {phase === "paused" && <h2 className="text-[2.2em] leading-none">{t.paused}</h2>}
+                {phase === "paused" && (
+                  <h2 className="text-[2.2em] leading-none" style={INK}>
+                    {t.paused}
+                  </h2>
+                )}
                 {phase === "caught" && (
                   <>
-                    <h2 className="text-[2.2em] leading-none text-[#ff8a7a]">{t.caughtTitle}</h2>
+                    <h2 className="text-[2.2em] leading-none" style={BAD}>
+                      {t.caughtTitle}
+                    </h2>
                     <p className="mt-[0.8em] opacity-90">{t.caughtHint}</p>
                   </>
                 )}
                 {phase === "won" && (
                   <>
-                    <h2 className="text-[2.2em] leading-none">{t.wonTitle}</h2>
-                    <p className="mt-[0.8em] opacity-90">
-                      {t.time}: {clock(hud.time)} · {t.nuts}: {hud.nuts} · {t.golds}: {hud.golds}
+                    <h2 className="text-[2.2em] leading-none" style={INK}>
+                      {t.wonTitle}
+                    </h2>
+                    <div className="mt-[0.35em] text-[3.2em] leading-none tabular-nums" style={INK} aria-label={t.time}>
+                      {clock(hud.time)}
+                    </div>
+                    <p className="mt-[0.6em] opacity-90">
+                      {t.nuts}: {hud.nuts} · {t.golds}: {hud.golds}
                       {hud.diamonds > 0 && ` · ${t.diamonds}: ${hud.diamonds}`}
                     </p>
                     <p className="mt-[0.3em] opacity-90">
@@ -479,7 +542,7 @@ export default function SquirrelTree() {
           )}
         </div>
       </div>
-      {phase === "won" && <SqDistribution value={hud.time / 60} />}
+      {chart && phase === "won" && <SqDistribution value={hud.time / 60} />}
     </>
   );
 }

@@ -1,4 +1,5 @@
 import { mulberry32 } from "@/components/demos/noir/stats";
+import { LAYERS } from "./world";
 
 // The tree is a graph of nodes; every node except the root owns the segment
 // from its parent to itself. Only chain ends ("tips") grow. When a tip's
@@ -20,7 +21,14 @@ export interface TreeNode {
   children: number[];
   desc: number; // descendants → thickness
   born: number; // game time the node appeared (leaves fade in)
+  kind: BranchKind; // set per side branch; its segments and twigs share it
+  branch: number; // id of the side branch's first node (a trunk node: its own id)
 }
+
+// Branch selection: blossoming limbs grow more nuts but draw the crows; dry ones
+// hold the golden nuts but shake the squirrel off if it lingers (only in the troposphere, the
+// hazard of that layer). Trunk is "leafy".
+export type BranchKind = "leafy" | "blossom" | "dry";
 
 const SEG = [14, 12, 8];
 const SPEED = [1, 0.55, 0.4];
@@ -53,7 +61,7 @@ export class Tree {
     for (const n of this.nodes) if (n.children.length === 0) this.tips.add(n.id);
   }
 
-  private add(parent: number, depth: number, dir: number, segLen: number, side: number, now: number) {
+  private add(parent: number, depth: number, dir: number, segLen: number, side: number, now: number, kind?: BranchKind) {
     const p = this.nodes[parent];
     const n: TreeNode = {
       id: this.nodes.length,
@@ -71,6 +79,8 @@ export class Tree {
       children: [],
       desc: 0,
       born: now,
+      kind: kind ?? (p && p.depth > 0 ? p.kind : "leafy"),
+      branch: p && p.depth > 0 ? p.branch : this.nodes.length,
     };
     n.reach += segLen;
     this.nodes.push(n);
@@ -133,7 +143,10 @@ export class Tree {
         const side = r() < 0.8 ? -this.lastSide : this.lastSide;
         this.lastSide = side;
         const lift = 0.15 + r() * 0.45;
-        this.tips.add(this.add(n.id, 1, side > 0 ? lift : Math.PI - lift, SEG[1], side, now).id);
+        const k = r();
+        const dry = n.y >= 160 && n.y < LAYERS[0].top;
+        const kind: BranchKind = n.y < 160 ? "leafy" : dry && k < 0.25 ? "dry" : k < 0.47 ? "blossom" : "leafy";
+        this.tips.add(this.add(n.id, 1, side > 0 ? lift : Math.PI - lift, SEG[1], side, now, kind).id);
       }
       return;
     }

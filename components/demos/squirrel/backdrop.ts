@@ -71,6 +71,8 @@ const pY = (h: number, p: number, cc: number) => Math.round(VIEW_H / 2 - (h - cc
 
 // ---------------------------------------------------------------- sky
 
+// By biome: garden blue through the troposphere, clear deep cobalt in the windy
+// stratosphere, a murky grey-violet storm in the mesosphere, then night-dark above.
 const SKY: [number, number][] = [
   [-100, 0xa4d7f3],
   [0, 0x9dd2f2],
@@ -78,11 +80,12 @@ const SKY: [number, number][] = [
   [650, 0x74b6ea],
   [1100, 0x5895db],
   [1400, 0x4077c6],
-  [1800, 0x34509d],
-  [2200, 0x2b3580],
-  [2550, 0x241f5e],
-  [2900, 0x171340],
-  [3300, 0x0d0c25],
+  [1800, 0x2f4d9e],
+  [2200, 0x29317c],
+  [2500, 0x262552],
+  [2750, 0x1d1a42],
+  [2900, 0x130f38],
+  [3300, 0x0c0b23],
   [3700, 0x06060f],
   [4100, 0x020206],
   [4600, 0x000000],
@@ -508,25 +511,46 @@ function drawBalloon(cx: number, cc: number, t: number) {
   alpha(1);
 }
 
+// A meteor shower: streaks radiating from one point off the upper left, most faint and
+// quick, now and then a bright one that leaves a glowing train hanging for a moment.
 function drawMeteors(cc: number, t: number) {
-  const a = ss(2200, 2350, cc) * (1 - ss(2850, 3000, cc));
+  const a = ss(2800, 3000, cc) * (1 - ss(3650, 3850, cc));
   if (a <= 0) return;
-  const PERIOD = 2.6;
-  const k = Math.floor(t / PERIOD);
-  const r = rngFor(k, 0x3e7);
-  const life = t - k * PERIOD - r() * 1.8;
-  if (life < 0 || life > 0.3) return;
-  const x0 = 30 + r() * 250;
-  const y0 = 8 + r() * 90;
-  const dx = r() < 0.5 ? -1 : 1;
-  const slope = 0.45 + r() * 0.35;
-  const head = life * 240;
-  const fade = a * (1 - life / 0.3) ** 0.5;
-  for (let i = 0; i < 14; i++) {
-    const s = head - i;
-    if (s < 0) break;
-    alpha(fade * (1 - i / 14));
-    rect(x0 + dx * s, y0 + s * slope, 1, 1, i < 2 ? "#ffffff" : "#ffe7b5");
+  const RX = -70;
+  const RY = -50;
+  const STEP = 0.32;
+  const k1 = Math.floor(t / STEP);
+  for (let k = k1 - 8; k <= k1; k++) {
+    const r = rngFor(k, 0x3e7);
+    if (r() > 0.5) continue;
+    const bright = r() < 0.18;
+    const life = bright ? 0.5 : 0.22 + r() * 0.15;
+    const age = t - k * STEP - r() * STEP;
+    const train = bright ? 1.4 : 0;
+    if (age < 0 || age > life + train) continue;
+    const x0 = 10 + r() * (VIEW_W - 20);
+    const y0 = 6 + r() * 120;
+    const dx = x0 - RX;
+    const dy = y0 - RY;
+    const dl = Math.hypot(dx, dy);
+    const ux = dx / dl;
+    const uy = dy / dl;
+    const v = 300 + r() * 200;
+    const head = Math.min(age, life) * v;
+    const len = bright ? 22 : 8 + r() * 8;
+    if (bright && age > 0.1) {
+      // the train: a faint glowing wisp left along the end of the path, fading over a second or so
+      alpha(a * 0.2 * clamp01(1 - (age - 0.1) / (life + train - 0.1)));
+      for (let s2 = Math.round(head * 0.45); s2 < head; s2 += 1) rect(x0 + ux * s2, y0 + uy * s2 + Math.round(Math.sin(s2 * 0.15)), 1, 1, "#7fd8c4");
+    }
+    if (age > life) continue;
+    const fade = a * Math.sqrt(1 - age / life);
+    for (let i = 0; i < len; i++) {
+      const s2 = head - i;
+      if (s2 < 0) break;
+      alpha(fade * (1 - i / len));
+      rect(x0 + ux * s2, y0 + uy * s2, 1, 1, i < (bright ? 3 : 1) ? "#ffffff" : bright ? "#ffe7b5" : "#e8eeff");
+    }
   }
   alpha(1);
 }
@@ -608,6 +632,221 @@ function drawSatellite(cc: number, t: number) {
   alpha(1);
 }
 
+// ---------------------------------------------------------------- baked layers
+
+// Big soft shapes (storm towers, jet streaks) are baked into canvases once, on first
+// use (so only in the browser), and drawn with drawImage at whole pixels.
+const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+/** 0..1 → one of n steps: flat bands, dithered only in a thin strip where two meet. */
+function band(v: number, n: number, x: number, y: number) {
+  const f = clamp01(v) * (n - 1);
+  const k = Math.floor(f);
+  const th = (BAYER[(y & 3) * 4 + (x & 3)] + 0.5) / 16;
+  return Math.min(n - 1, k + (th < clamp01((f - k - 0.5) / 0.28 + 0.5) ? 1 : 0));
+}
+/** Bakes an index grid (−1 = empty) with per-pixel alpha into a canvas, in runs. */
+function bakeGrid(w: number, h: number, idx: Int8Array, alphaOf: Float32Array | null, pal: string[]) {
+  const c = document.createElement("canvas");
+  c.width = w;
+  c.height = h;
+  const cg = c.getContext("2d")!;
+  for (let y = 0; y < h; y++) {
+    let x0 = 0;
+    for (let x = 1; x <= w; x++) {
+      const i = y * w + x0;
+      const j = y * w + x;
+      if (x < w && idx[j] === idx[i] && (!alphaOf || alphaOf[j] === alphaOf[i])) continue;
+      if (idx[i] >= 0) {
+        cg.globalAlpha = alphaOf ? alphaOf[i] : 1;
+        cg.fillStyle = pal[idx[i]];
+        cg.fillRect(x0, y, x - x0, 1);
+      }
+      x0 = x;
+    }
+  }
+  return c;
+}
+
+// ---------------------------------------------------------------- storm band
+
+// Cumulonimbus: cauliflower puffs stacked from a flat dark base, each higher puff in front
+// of the one below; full sun only on the upper-left silhouette, the right side and the base
+// in shade; mature ones flatten into an anvil wedge and trail rain shafts. A night palette
+// for the dark mesosphere: shades lean violet, lights cool white.
+const CB_RAMP = ["#2e2b4c", "#45416b", "#625f8c", "#8786ae", "#b1b2d0", "#dcdeef"];
+const RAIN_SHAFT = 34;
+
+function cumulonimbus(seed: number, W: number, H: number, anvil: boolean) {
+  const r = mulberry32(seed);
+  const CH = H + (anvil ? RAIN_SHAFT : 0);
+  const base = H - 1;
+  const top = anvil ? Math.round(H * 0.17) : 2;
+  const cx = (f: number) => W * (0.4 + 0.08 * f); // leans a little downwind
+  const hw = (f: number) => W * (anvil ? 0.24 + 0.06 * f * f : 0.34 - 0.12 * f); // half width, base (0) .. top (1)
+  const puffs: [number, number, number][] = [];
+  const rows = anvil ? 9 : 6;
+  for (let k = 0; k < rows; k++) {
+    const f = k / (rows - 1);
+    const R = W * (anvil ? 0.11 : 0.15) * (1 - 0.25 * f);
+    const y = base - R * 0.6 - (base - R * 0.6 - top - R * (anvil ? 0.1 : 0.8)) * f;
+    const n = Math.max(2, Math.round((2 * hw(f)) / (R * 1.1)));
+    const bulge = (r() - 0.4) * R * 0.9; // rows swell out unevenly
+    puffs.push([cx(f), y + R * 0.3, R]); // a core puff, so no sky shows through the middle
+    for (let i = 0; i < n; i++) {
+      const u = i / (n - 1) - 0.5;
+      puffs.push([cx(f) + u * 2 * (hw(f) - R * 0.7 + bulge) + (r() - 0.5) * R * 0.7, y + (r() - 0.5) * R * 0.7, R * (0.75 + r() * 0.45)]);
+    }
+  }
+  // which puff is in front at each pixel (later puffs cover earlier ones)
+  const owner = new Int16Array(W * H).fill(-1);
+  puffs.forEach(([px, py, pr], i) => {
+    for (let y = Math.max(0, Math.floor(py - pr - 1)); y <= Math.min(base, Math.ceil(py + pr + 1)); y++)
+      for (let x = Math.max(0, Math.floor(px - pr - 1)); x <= Math.min(W - 1, Math.ceil(px + pr + 1)); x++)
+        if ((x - px) ** 2 + (y - py) ** 2 <= (pr + 0.4) ** 2) owner[y * W + x] = i;
+  });
+  const inside = (x: number, y: number) => x >= 0 && y >= 0 && x < W && y <= base && owner[y * W + x] >= 0;
+  const idx = new Int8Array(W * CH).fill(-1);
+  const al = new Float32Array(W * CH).fill(1);
+  const ax0 = W * 0.04;
+  const ax1 = W * 0.99;
+  for (let y = 0; y <= base; y++) {
+    for (let x = 0; x < W; x++) {
+      let v = -1;
+      const own = owner[y * W + x];
+      if (own >= 0) {
+        const [px, py, pr] = puffs[own];
+        const lit = (x - px + pr * 0.32) ** 2 + (y - py + pr * 0.38) ** 2 <= (pr * 0.78) ** 2;
+        const rim = lit && (!inside(x - 3, y - 3) || !inside(x, y - 4) || !inside(x - 4, y));
+        const hf = clamp01((base - y) / (base - top));
+        const gx = (x - cx(hf)) / hw(hf);
+        v = (rim ? 0.92 : lit ? 0.74 : 0.64) - 0.3 * clamp01(gx) + 0.06 * clamp01(-gx) - 0.38 * Math.pow(1 - hf, 1.6);
+        if (base - y < 4) v = Math.min(v, 0.08 + 0.05 * (base - y)); // the flat dark base
+      }
+      if (anvil && x >= ax0 && x <= ax1 && y < top + 20) {
+        // anvil: flat top at the ceiling of the storm, a wedge thinning downwind, a short stub upwind
+        const u = (x - ax0) / (ax1 - ax0);
+        const thick = (u < 0.3 ? 4 + (u / 0.3) * (top - 2) : (top - 2) * (1 - (u - 0.3) / 0.7) + 3) * 1.05;
+        const yt = 2 + (u < 0.12 ? (0.12 - u) * 30 : 0) + Math.sin(x * 0.5 + seed) * 0.6;
+        const yb = yt + thick + Math.sin(x * 0.31 + seed) * 1.3;
+        if (y >= yt && y <= yb) v = Math.max(v, 0.94 - 0.5 * ((y - yt) / Math.max(1, yb - yt)) - 0.08 * u + 0.05 * Math.sin(y * 2.3 + x * 0.09));
+      }
+      if (v >= 0) idx[y * W + x] = band(v, CB_RAMP.length, x, y);
+    }
+  }
+  if (anvil) {
+    // rain shafts hanging from the base, streaky, slanting and fading as they fall
+    for (let x = Math.round(W * 0.2); x < W * 0.66; x++) {
+      const s = 0.5 + 0.5 * Math.sin(x * 0.33 + seed) * Math.sin(x * 0.09 + seed * 3);
+      if (s < 0.35 || idx[base * W + x] < 0) continue;
+      for (let dy = 1; dy < RAIN_SHAFT; dy++) {
+        const i = (base + dy) * W + x - Math.floor(dy / 6);
+        idx[i] = 1;
+        al[i] = Math.round(0.32 * s * (1 - dy / RAIN_SHAFT) * 20) / 20;
+      }
+    }
+  }
+  return bakeGrid(W, CH, idx, al, CB_RAMP);
+}
+
+type Tower = { x: number; h: number; p: number; a: number; seed: number; w: number; ht: number; anvil: boolean };
+// Storm towers in the mesosphere: far ones (slow parallax, hazed by transparency) and nearer congestus.
+const TOWERS: Tower[] = [
+  { x: 30, h: 2160, p: 0.26, a: 0.6, seed: 7, w: 170, ht: 190, anvil: true },
+  { x: 430, h: 2200, p: 0.26, a: 0.6, seed: 19, w: 150, ht: 170, anvil: true },
+  { x: 700, h: 2120, p: 0.26, a: 0.6, seed: 23, w: 190, ht: 205, anvil: true },
+  { x: 230, h: 2420, p: 0.42, a: 0.75, seed: 31, w: 100, ht: 100, anvil: false },
+  { x: 560, h: 2560, p: 0.42, a: 0.75, seed: 37, w: 86, ht: 90, anvil: false },
+];
+const TOWER_WRAP = 900;
+const towerImgs: HTMLCanvasElement[] = [];
+
+function drawStormClouds(cx: number, cc: number, t: number) {
+  // bake one tower per frame from the first frames on, so climbing into the storm never hitches
+  const next = towerImgs.length;
+  if (next < TOWERS.length) towerImgs.push(cumulonimbus(TOWERS[next].seed, TOWERS[next].w, TOWERS[next].ht, TOWERS[next].anvil));
+  const fade = ss(2050, 2280, cc) * (1 - ss(3000, 3250, cc));
+  if (fade <= 0) return;
+  TOWERS.forEach((tw, i) => {
+    const img = (towerImgs[i] ??= cumulonimbus(tw.seed, tw.w, tw.ht, tw.anvil));
+    const y = pY(tw.h, tw.p, cc) - (tw.ht - 1);
+    if (y > VIEW_H || y + img.height < 0) return;
+    const x = Math.round(mod(tw.x + t * 0.8 * tw.p - cx * tw.p * 0.5, TOWER_WRAP)) - 240;
+    if (x >= VIEW_W || x + img.width <= 0) return;
+    g.globalAlpha = tw.a * fade;
+    g.drawImage(img, x, y);
+  });
+  alpha(1);
+}
+
+// ---------------------------------------------------------------- jet stream
+
+// Long jet-stream cirrus: thin fibrous streaks stretched along the wind, tapered at both
+// ends, racing sideways; far ones slower and fainter.
+function jetStrip(seed: number, w: number, h: number) {
+  const r = mulberry32(seed);
+  const ph = Array.from({ length: h }, () => r() * 60);
+  const idx = new Int8Array(w * h).fill(-1);
+  for (let y = 0; y < h; y++) {
+    const prof = 1 - Math.abs((y - (h - 1) / 2) / ((h + 1) / 2));
+    for (let x = 0; x < w; x++) {
+      const u = x / w;
+      const env = Math.min(1, u * 3.5) * Math.min(1, (1 - u) * 6); // wispy tail on the left, crisp head on the right
+      const streak = Math.sin(x * 0.05 + ph[y]) * Math.sin(x * 0.017 + ph[y] * 1.3);
+      const v = env * (0.3 + 0.7 * prof) * (0.55 + 0.45 * streak);
+      // rows lean: each row starts a little further downwind than the one above
+      const xi = x + Math.round((h - y) * 1.5);
+      if (xi < w && v > 0.3) idx[y * w + xi] = v > 0.52 ? 1 : 0;
+    }
+  }
+  return bakeGrid(w, h, idx, null, ["#b9c9ec", "#f3f7ff"]);
+}
+type Streak = { h: number; x: number; v: number; p: number; a: number; w: number; ht: number; seed: number };
+const JET: Streak[] = (() => {
+  const r = mulberry32(1450);
+  return Array.from({ length: 9 }, (_, i) => {
+    const far = i % 3 !== 2;
+    return { h: 1440 + i * 80 + r() * 40, x: r() * 1400, v: far ? 9 + r() * 6 : 26 + r() * 12, p: far ? 0.38 + r() * 0.15 : 0.75 + r() * 0.1, a: far ? 0.32 : 0.55, w: 220 + Math.floor(r() * 260), ht: far ? 4 + Math.floor(r() * 3) : 6 + Math.floor(r() * 3), seed: 900 + i };
+  });
+})();
+const jetImgs: HTMLCanvasElement[] = [];
+
+function drawJetStream(cx: number, cc: number, t: number) {
+  const fade = ss(1250, 1480, cc) * (1 - ss(2150, 2400, cc));
+  if (fade <= 0) return;
+  JET.forEach((j, i) => {
+    const y = pY(j.h, j.p, cc);
+    if (y > VIEW_H || y + j.ht < 0) return;
+    const img = (jetImgs[i] ??= jetStrip(j.seed, j.w, j.ht));
+    const x = Math.round(mod(j.x + j.v * t - cx * j.p, 1400)) - 500;
+    if (x >= VIEW_W || x + img.width <= 0) return;
+    g.globalAlpha = j.a * fade;
+    g.drawImage(img, x, y);
+  });
+  alpha(1);
+}
+
+// ---------------------------------------------------------------- mesosphere
+
+// Airglow: the faint green band oxygen gives off at the top of the mesosphere, rippled by
+// slow gravity waves; seen edge-on as a thin line across the sky.
+function drawAirglow(cx: number, cc: number, t: number) {
+  const fade = ss(2350, 2600, cc) * (1 - ss(3300, 3600, cc));
+  if (fade <= 0) return;
+  const y0 = pY(2880, 0.5, cc);
+  if (y0 < -8 || y0 > VIEW_H + 8) return;
+  const ox = Math.round(cx * 0.5);
+  for (let x = 0; x < VIEW_W; x += 4) {
+    const u = x + ox;
+    const y = y0 + Math.round(2 * Math.sin(u * 0.021 + t * 0.05) + Math.sin(u * 0.057 - t * 0.04));
+    const k = 0.75 + 0.25 * Math.sin(u * 0.013 + 1);
+    alpha(0.07 * fade * k);
+    rect(x, y - 3, 4, 7, "#57e39a");
+    alpha(0.1 * fade * k);
+    rect(x, y - 1, 4, 3, "#8cf5c0");
+  }
+  alpha(1);
+}
+
 // ---------------------------------------------------------------- API
 
 /** Fills the whole view: sky, sun, stars, clouds, garden, layer extras. Called first every frame. t = seconds since start. */
@@ -620,11 +859,14 @@ export function drawBackdrop(ctx: CanvasRenderingContext2D, camX: number, camBot
   const cc = cb + VIEW_H / 2;
   drawSky(cb);
   drawStars(cx, cb, t);
+  drawAirglow(cx, cc, t);
   drawAurora(cx, cc, t);
   drawSun(cc);
   drawSatellite(cc, t);
   drawMeteors(cc, t);
   drawNoctilucent(cx, cc, t);
+  drawJetStream(cx, cc, t);
+  drawStormClouds(cx, cc, t);
   drawBalloon(cx, cc, t);
   drawPlane(cc, t);
   drawClouds(cx, cc, t);
