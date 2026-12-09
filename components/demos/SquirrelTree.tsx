@@ -24,6 +24,7 @@ const T = {
     ],
     keyboard: "Klavye ile oynanır · M: sesi aç/kapat",
     touchKeys: "Dokunmatik: sol yarıda sürükle, sağ yarıya dokun",
+    introTouch: "Sincabı sol yarıda sürükleyerek dallarda gezdir. Fındığın yanına gelince üstünde bir kutu belirir; gidip gelen çubuk yeşil alandayken sağ yarıya dokun. Kaçırırsan fındık düşer.",
     touchMove: "Sol yarıda sürükle, fındığa git",
     touchCatch: "DOKUN",
     touchPad: "Sürükle: hareket",
@@ -87,6 +88,7 @@ const T = {
     ],
     keyboard: "Played with a keyboard · M: sound on/off",
     touchKeys: "Touch: drag on the left half, tap the right half",
+    introTouch: "Drag on the left half to move the squirrel along the branches. Next to a nut a box appears above it; tap the right half while the sweeping bar is on the green zone. Miss, and the nut falls.",
     touchMove: "Drag on the left half to the nut",
     touchCatch: "TAP",
     touchPad: "Drag to move",
@@ -209,6 +211,7 @@ export default function SquirrelTree({ chart = true }: { chart?: boolean }) {
   const phaseRef = useRef(phase);
   phaseRef.current = phase;
   const adPaused = useRef(false);
+  const starting = useRef(false);
   const [hud, setHud] = useState<Hud>(EMPTY_HUD);
   const [muted, setMuted] = useState(false);
   const [toast, setToast] = useState<{ id: number; text: string; bad?: boolean } | null>(null);
@@ -264,16 +267,33 @@ export default function SquirrelTree({ chart = true }: { chart?: boolean }) {
     const gp = gamePix();
     gp?.events.on("pause", () => {
       soundRef.current?.pause();
+      const keys = gameRef.current!.keys;
+      keys.up = keys.down = keys.left = keys.right = false;
       if (phaseRef.current !== "play") return;
       adPaused.current = true;
       setPhase("paused");
     });
     gp?.events.on("resume", () => {
-      soundRef.current?.resume();
+      // Only undo our own ad pause: a game the player paused stays paused (and silent).
       if (!adPaused.current) return;
       adPaused.current = false;
+      soundRef.current?.resume();
       setPhase("play");
     });
+    // GamePix: keys live on the stage, so a click anywhere in the frame gives it focus back.
+    const refocus = () => phaseRef.current === "play" && stageRef.current?.focus({ preventScroll: true });
+    if (gp) document.addEventListener("pointerdown", refocus);
+    // Switching tabs or apps pauses the run (on GamePix this is the only automatic pause).
+    const hide = () => {
+      if (!document.hidden || phaseRef.current !== "play") return;
+      soundRef.current?.pause();
+      setPhase("paused");
+    };
+    document.addEventListener("visibilitychange", hide);
+    return () => {
+      document.removeEventListener("pointerdown", refocus);
+      document.removeEventListener("visibilitychange", hide);
+    };
   }, []);
 
   // The HUD's nut icons are the game's own sprites (canvas only exists in the browser).
@@ -336,8 +356,11 @@ export default function SquirrelTree({ chart = true }: { chart?: boolean }) {
   }, [phase]);
 
   const play = async () => {
+    if (starting.current) return; // a second tap while the ad loads
+    starting.current = true;
     // GamePix build: an ad break between runs (the SDK pauses and resumes around it).
     if (phase === "won" || phase === "caught") await gamePix()?.ads.interstitial().catch(() => {});
+    starting.current = false;
     // Audio may only start from a user gesture, so the engine is born here.
     if (!soundRef.current) {
       soundRef.current = new Sound();
@@ -362,11 +385,14 @@ export default function SquirrelTree({ chart = true }: { chart?: boolean }) {
 
   // Touch: a floating stick wherever the left half is touched (8 directions), a tap on the right half catches.
   const onPointer = (e: PointerEvent<HTMLDivElement>, kind: "down" | "move" | "up") => {
-    if (e.pointerType !== "touch" || phase !== "play") return;
+    // A release always ends the stick, even after the run stopped.
+    if (e.pointerType !== "touch" || (phase !== "play" && kind !== "up")) return;
     const game = gameRef.current!;
     const keys = game.keys;
     const r = e.currentTarget.getBoundingClientRect();
     if (kind === "down") {
+      if ((e.target as Element).closest("button")) return; // the mute button is not a catch
+      e.preventDefault(); // no follow-up mouse events: they would take focus from the stage and pause
       setTouch(true);
       if (e.clientX - r.left > r.width / 2) return game.action();
       e.currentTarget.setPointerCapture(e.pointerId);
@@ -405,6 +431,8 @@ export default function SquirrelTree({ chart = true }: { chart?: boolean }) {
       if (down && !e.repeat && phase === "play") game.action();
     } else if (e.code === "KeyM" && down && !e.repeat) {
       toggleMute();
+    } else if (e.code === "Enter" && down && !e.repeat && phase !== "play") {
+      void play(); // start, resume or play again from the keyboard
     }
   };
 
@@ -438,7 +466,8 @@ export default function SquirrelTree({ chart = true }: { chart?: boolean }) {
         onBlur={() => {
           const keys = gameRef.current!.keys;
           keys.up = keys.down = keys.left = keys.right = false;
-          if (phase === "play") {
+          // GamePix asks for no pause when the player clicks outside its frame; tab switches still pause there.
+          if (phase === "play" && !gamePix()) {
             soundRef.current?.pause();
             setPhase("paused");
           }
@@ -481,7 +510,7 @@ export default function SquirrelTree({ chart = true }: { chart?: boolean }) {
                   </div>
                 )}
                 <div className="mt-[0.7em] text-[0.85em]">
-                  {hud.stage === "glide" ? `${t.altitude} ${alt(hud.squirrel)}` : `${t.height} ${alt(hud.top)} · ${t.layers[layerAt(hud.top)]}`}
+                  {hud.stage === "glide" || hud.stage === "landed" ? `${t.altitude} ${alt(hud.squirrel)}` : `${t.height} ${alt(hud.top)} · ${t.layers[layerAt(hud.top)]}`}
                 </div>
               </div>
               {/* The run's clock, always in view; the boss bar hangs under it. */}
@@ -573,9 +602,10 @@ export default function SquirrelTree({ chart = true }: { chart?: boolean }) {
                     <h2 className="text-[2.2em] leading-none" style={INK}>
                       {t.title}
                     </h2>
-                    {t.intro.map((line) => (
-                      <p key={line} className="mt-[0.6em] opacity-90 leading-snug [@container(max-width:560px)]:hidden">
-                        {line}
+                    {/* On a small stage (an upright phone) only the first two lines fit: the goal and the controls. */}
+                    {t.intro.map((line, i) => (
+                      <p key={i} className={`mt-[0.6em] opacity-90 leading-snug ${i > 1 ? "[@container(max-width:560px)]:hidden" : ""}`}>
+                        {i === 1 && touch ? t.introTouch : line}
                       </p>
                     ))}
                     <p className="mt-[0.6em] opacity-60">{touch ? t.touchKeys : t.keyboard}</p>

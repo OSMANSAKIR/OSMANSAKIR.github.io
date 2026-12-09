@@ -7,13 +7,14 @@ date: "2026-12-05"
 
 Bir sincap, bir fidan ve bir fındık. Başlangıç noktası buydu: Karadeniz'in fındığından uzaya kadar uzanan bir ağaç. Sincap fındık topladıkça ağaç büyüyor, ağaç büyüdükçe gökyüzü kararıyor, yıldızlar çıkıyor ve sonunda atmosferin en üst katmanına, ekzosfere varıyorsun. Orada seni kozmik fındık bekliyor.
 
-Oyunu tek seferde değil, oynadıkça değiştirerek tur tur geliştirdim. İlk sürümde sadece sincap, ağaç ve zamanlama kutusu vardı. Sonra her turda oynayıp neyin eksik, neyin sinir bozucu olduğunu not ettim. Büyüme çok hızlıydı, yaklaşık 100 fındıkta bitecek şekilde yavaşlattım. Kaçırılan fındıklar düşsün ve puan vermesin istedim, kutunun içine yeşil bir hedef alanı ekledim. Ardından sincabı süpürgesiyle kovalayan nine, fındık çalan kargalar, kombo, nadir altın ve elmas fındıklar, şapka, kravat, atkı gibi aksesuarlar geldi. Sonra tepede bir boss savaşı ve uçan sincap olarak yere süzülme ekledim. En son her atmosfer katmanına kendi tehlikesini, dallara farklı ödül ve riskler verdim, oyunu da itch.io'da yayınlanabilecek ayrı bir sürüm olarak paketledim.
+Oyunu tek seferde değil, oynadıkça değiştirerek tur tur geliştirdim. İlk sürümde sadece sincap, ağaç ve zamanlama kutusu vardı. Sonra her turda oynayıp neyin eksik, neyin sinir bozucu olduğunu not ettim. Büyüme çok hızlıydı, yaklaşık 100 fındıkta bitecek şekilde yavaşlattım. Kaçırılan fındıklar düşsün ve puan vermesin istedim, kutunun içine yeşil bir hedef alanı ekledim. Ardından sincabı süpürgesiyle kovalayan nine, fındık çalan kargalar, kombo, nadir altın ve elmas fındıklar, şapka, kravat, atkı gibi aksesuarlar geldi. Sonra tepede bir boss savaşı ve uçan sincap olarak yere süzülme ekledim. En son her atmosfer katmanına kendi tehlikesini, dallara farklı ödül ve riskler verdim, oyunu itch.io ve GamePix için ayrı bir sürüm olarak paketledim ve telefonda da oynanabilir hale getirdim.
 
 # Nasıl oynanıyor?
 
 - W A S D ile sincap dallarda geziyor. Bir fındığın yanına gelince üstünde bir kutu çıkıyor; gidip gelen çubuğu yeşil alanda durdurmak için BOŞLUK'a basıyorsun. Ortadaki açık yeşil şerit tam isabet sayılıyor ve %30 daha fazla büyütüyor.
+- Telefonda ya da tablette sol yarıda sürükleyerek yürüyorsun (parmağının altında bir çubuk beliriyor), sağ yarıya dokunarak çubuğu durduruyorsun; telefon dikken oyunun altında bir kumanda çıkıyor. Süzülürken de sürükleyerek yön veriyor, aşağı çekip dalıyor, yukarı itip yavaşlıyorsun.
 - Ağaç yükseldikçe yeşil alan daralıyor, çubuk hızlanıyor. Altın fındık dört fındık değerinde ama daha zor. Elmas fındık on sekiz fındık değerinde ve yeşil alanı neredeyse bir çizgi kadar.
-- Arka arkaya tutturduğun her fındık büyümeye %5 ekliyor, en fazla %50'ye kadar. Bu çarpan, süreyle birlikte ekranın üstünde sürekli görünüyor.
+- Arka arkaya tutturduğun her fındık büyümeye %5 ekliyor, en fazla %50'ye kadar. Bu çarpan, fındık sayısının altında sürekli görünüyor.
 - Nine başta ağacın dibine geliyor ve süpürgesinin yetiştiği her şeyi yakalıyor. Ondan kurtulsan da menzilindeysen terliğini fırlatıyor.
 - Kargalar ağaç büyüdükçe çoğalıyor (en fazla dört) ve fındıklarını kapıp kaçıyor.
 - Dallar üç türlü. Yapraklı dallar normal. Çiçekli dallarda fındık daha sık çıkıyor ama kargalar önce oraya gidiyor. Kuru dallarda altın fındık ihtimali %35, elmasınki %5; ama üstünde 1,8 saniyeden fazla durursan dal çatırdayıp seni silkeliyor.

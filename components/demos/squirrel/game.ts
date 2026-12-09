@@ -73,6 +73,7 @@ export type GameEvent =
 // Growth per caught nut, in trunk px. About 100 plain nuts take the sapling to
 // the exosphere; results.ts simulates players with these same numbers.
 export const NUT_GROW = 36;
+export const FIRST_BOOST = 70;
 export const PERFECT_GROW = 1.3;
 export const KIND_GROW: Record<NutKind, number> = { plain: 1, gold: 4, diamond: 18 };
 export const GOLD_CHANCE = 0.05;
@@ -326,6 +327,8 @@ export class Game {
     if (kind === "diamond") this.diamonds++;
     if (perfect) this.perfects++;
     this.pending += NUT_GROW * KIND_GROW[kind] * (perfect ? PERFECT_GROW : 1) * comboBonus(this.combo);
+    // The first nut lifts the tree clear of the broom at once, so the next nuts can hang out of granny's reach.
+    if (this.nuts === 1) this.pending += FIRST_BOOST;
     this.happy = 0.6;
     this.burst(at.x, at.y, kind === "diamond" ? 50 : kind === "gold" ? 30 : perfect ? 22 : 14, kind === "diamond" ? ICE_SPARKS : GOLD_SPARKS);
     this.emit({ type: "catch", perfect, kind, combo: this.combo });
@@ -335,7 +338,7 @@ export class Game {
     if (this.won || this.over) return;
     this.t += dt;
     if (this.glide) this.updateGlide(dt);
-    else if (!this.updateClimb(dt)) return;
+    else if (!this.updateClimb(dt) && this.over) return;
     this.updateHazards(dt);
 
     for (const s of this.sparks) {
@@ -643,6 +646,8 @@ export class Game {
         if (this.hanging.filter((h) => tree.nodes[h.node].y > tree.top - 220).length < 2) {
           const n = this.pickNearTop(() => true);
           if (n) this.trySpawn(n);
+          // No limb up there has finished growing yet: nudge the tree on until one has, or the run stalls.
+          else if (!this.hanging.length) this.pending += 8;
         }
         const plan = this.itemPlan[0];
         if (plan && this.nuts >= plan.at) {
@@ -766,7 +771,8 @@ export class Game {
       const c = this.center();
       if (Math.hypot(s.x - c.x, s.y - c.y) < 5) {
         s.y = -Infinity;
-        if (s.kind === "slipper") this.hurt(6, "granny");
+        // A slipper only dazes: a knock-down here would drop the squirrel straight into the broom's reach.
+        if (s.kind === "slipper") this.hurt(0, "granny");
         else this.hurt(14, "boss");
       }
     }
@@ -879,6 +885,10 @@ export class Game {
       gl.vx *= Math.exp(-7 * dt);
       gl.x += gl.vx * dt;
       if (nut && age > 0.3 && Math.abs(nut.x - gl.x) < 26) gl.x -= Math.sign(nut.x - gl.x || this.face) * 40 * dt;
+      for (const crow of this.crows) {
+        crow.x += crow.vx * dt;
+        crow.y += crow.vy * dt;
+      }
       if (Math.floor((age - dt) / 0.3) !== Math.floor(age / 0.3)) {
         this.burst(gl.x + (this.rand() - 0.5) * 160, 50 + this.rand() * 90, 16, GOLD_SPARKS);
       }
@@ -923,6 +933,7 @@ export class Game {
       }
     }
     gl.x = Math.max(-GLIDE.range, Math.min(GLIDE.range, gl.x + gl.vx * dt));
+    if (Math.abs(gl.x) >= GLIDE.range && Math.sign(gl.vx) === Math.sign(gl.x)) gl.vx = 0; // at the side limit: no phantom speed for the camera and hazards to aim at
     gl.y += gl.vy * dt;
 
     // Crows cross the glide path below, more of them higher up. Each is
@@ -958,6 +969,7 @@ export class Game {
       this.endAt = this.t;
       this.burst(gl.x, 2, 18, ["#c9a27a", "#86c862", "#ffffff"]);
       this.burst(gl.x, 30, 14, GOLD_SPARKS);
+      for (const crow of this.crows) this.leave(crow);
       this.emit({ type: "landed" });
     }
   }
@@ -1048,7 +1060,7 @@ export class Game {
       this.nextMeteor = this.t + hz.meteor * (0.6 + this.rand() * 0.8);
       const vx = (this.rand() < 0.5 ? -1 : 1) * (55 + this.rand() * 35);
       const vy = -(140 + this.rand() * 50);
-      const T = (this.camB + VIEW_H + 6 - c.y) / -vy;
+      const T = (this.camB + VIEW_H - 6 - c.y) / -vy; // enters just inside the top edge, so its warning glint shows
       this.meteors.push({ x: c.x - vx * T, y: c.y - vy * T, vx, vy, age: 0 });
       this.emit({ type: "meteor" });
     }
@@ -1242,7 +1254,7 @@ export class Game {
   }
 
   private trySpawn(n: TreeNode) {
-    if (n.depth === 0 || n.len < n.segLen || n.y < 20 || this.crowded(n, 28)) return false;
+    if (n.depth === 0 || n.len < n.segLen || n.y < GRANNY_REACH_Y || this.crowded(n, 28)) return false;
     if (this.hanging.length >= MAX_NUTS) {
       // Full: forget the lowest nut, but only once it's out of sight below.
       const low = this.hanging.reduce((a, b) => (this.tree.nodes[a.node].y < this.tree.nodes[b.node].y ? a : b));
@@ -1263,7 +1275,7 @@ export class Game {
     const picks: TreeNode[] = [];
     for (let i = nodes.length - 1; i >= 0 && picks.length < 40; i--) {
       const n = nodes[i];
-      if (n.depth > 0 && n.len >= n.segLen && n.y > this.tree.top - 160 && n.y > 20 && ok(n)) {
+      if (n.depth > 0 && n.len >= n.segLen && n.y > this.tree.top - 160 && n.y >= GRANNY_REACH_Y && ok(n)) {
         picks.push(n);
         if (n.kind === "blossom") picks.push(n, n); // blossoms bear more
       }

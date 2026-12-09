@@ -1,5 +1,5 @@
 import { mulberry32 } from "@/components/demos/noir/stats";
-import { BOSS_HP, DIAMOND_CHANCE, GLIDE, GOLD_CHANCE, KIND_GROW, NUT_GROW, PERFECT_GROW, comboBonus } from "./game";
+import { BOSS_HP, DIAMOND_CHANCE, FIRST_BOOST, GLIDE, GOLD_CHANCE, KIND_GROW, NUT_GROW, PERFECT_GROW, comboBonus } from "./game";
 import { WIN_Y } from "./world";
 
 // Metric: minutes from the start until the squirrel lands with the cosmic nut. Lower is better.
@@ -26,6 +26,7 @@ export function syntheticTimes(): number[] {
     let top = SAPLING_TOP;
     let t = 6; // dodging the granny before the first nut
     let combo = 0;
+    let boosted = false;
     while (top < WIN_Y) {
       t += pace * (0.6 + r() * 0.8);
       // Above the garden the weather knocks it back now and then (a gust, a bolt, a meteor, a dry limb).
@@ -36,6 +37,8 @@ export function syntheticTimes(): number[] {
       if (r() < p) {
         combo++;
         top += NUT_GROW * KIND_GROW[kind] * (r() < perfect ? PERFECT_GROW : 1) * comboBonus(combo);
+        if (!boosted) top += FIRST_BOOST; // the first nut's extra lift, as in the game
+        boosted = true;
       } else combo = 0;
     }
     // The boss: it wakes, then every swoop is one chance to land a hit.

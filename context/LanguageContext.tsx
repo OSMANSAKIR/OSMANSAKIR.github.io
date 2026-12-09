@@ -179,7 +179,11 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (typeof window === "undefined") return;
     // 1) Manual preference (user previously clicked TR/EN) always wins.
-    const saved = window.localStorage.getItem("lang") as Lang | null;
+    // Storage can be blocked (e.g. a third-party iframe on itch.io or GamePix): then it just isn't remembered.
+    let saved: Lang | null = null;
+    try {
+      saved = window.localStorage.getItem("lang") as Lang | null;
+    } catch {}
     if (saved === "tr" || saved === "en") {
       setLangState(saved);
       return;
@@ -196,7 +200,9 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
 
   const setLang = useCallback((l: Lang) => {
     setLangState(l);
-    if (typeof window !== "undefined") window.localStorage.setItem("lang", l);
+    try {
+      window.localStorage.setItem("lang", l);
+    } catch {}
   }, []);
 
   const t = useCallback<TFn>(

@@ -127,6 +127,7 @@ export class Sound {
       this.dangerBus.gain.setTargetAtTime(this.danger, now, 0.15);
       this.dangerBus.connect(this.run);
       this.bar = this.step = 0;
+      this.level = this.danger = 0; // every run starts at the bottom, out of danger
       this.bpm = bpmOf(this.level);
       this.next = now + 0.05;
       this.playing = true;
