@@ -24,6 +24,7 @@ body {
   height: 100%;
   overflow: hidden;
   background: #000;
+  touch-action: none;
 }
 /* The 16:9 stage, as large as the window allows (itch's fullscreen button included). */
 #root {

@@ -22,8 +22,9 @@ function App() {
 }
 
 // The itch.io page is in English, so start in English unless the player picked TR before.
+// (The GamePix build follows the system language instead, as GamePix asks.)
 try {
-  if (!localStorage.getItem("lang")) localStorage.setItem("lang", "en");
+  if (!("GamePix" in window) && !localStorage.getItem("lang")) localStorage.setItem("lang", "en");
 } catch {}
 
 createRoot(document.getElementById("root")!).render(

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { Pixelify_Sans } from "next/font/google";
 import { useLanguage } from "@/context/LanguageContext";
@@ -23,6 +23,11 @@ const T = {
       "Her katmanın kendi tehlikesi var: troposferde kuru dallar, stratosferde rüzgâr, mezosferde fırtına, termosferde göktaşları. Ekzosferdeki kozmik fındığı yakala, sonra uçan sincap olup yere süzül.",
     ],
     keyboard: "Klavye ile oynanır · M: sesi aç/kapat",
+    touchKeys: "Dokunmatik: sol yarıda sürükle, sağ yarıya dokun",
+    touchMove: "Sol yarıda sürükle, fındığa git",
+    touchCatch: "DOKUN",
+    touchPad: "Sürükle: hareket",
+    touchGlide: "Sürükle: yön · aşağı: dalış · yukarı: süzül",
     start: "Başla",
     paused: "Duraklatıldı",
     resume: "Devam et",
@@ -81,6 +86,11 @@ const T = {
       "Every layer has its own hazard: dry branches in the troposphere, wind in the stratosphere, a storm in the mesosphere, meteors in the thermosphere. Catch the cosmic hazelnut in the exosphere, then glide home as a flying squirrel.",
     ],
     keyboard: "Played with a keyboard · M: sound on/off",
+    touchKeys: "Touch: drag on the left half, tap the right half",
+    touchMove: "Drag on the left half to the nut",
+    touchCatch: "TAP",
+    touchPad: "Drag to move",
+    touchGlide: "Drag: steer · down: dive · up: float",
     start: "Start",
     paused: "Paused",
     resume: "Resume",
@@ -161,6 +171,10 @@ const ART_PX = { "--o": "max(1px, 0.065em)" } as CSSProperties;
 const QUIET = new Set<GameEvent["type"]>(["shoot", "zap", "thunder", "meteor", "creak", "throw", "gust"]);
 
 type Phase = "intro" | "play" | "paused" | "won" | "caught";
+
+// The GamePix SDK, present only in the GamePix build (its script tag is in that build's page).
+type GamePixSdk = { events: { on(e: "pause" | "resume", f: () => void): void }; ads: { interstitial(): Promise<unknown> } };
+const gamePix = () => (typeof window === "undefined" ? undefined : (window as unknown as { GamePix?: GamePixSdk }).GamePix);
 type Hud = ReturnType<Game["hud"]> & { time: number };
 
 const EMPTY_HUD: Hud = {
@@ -192,9 +206,15 @@ export default function SquirrelTree({ chart = true }: { chart?: boolean }) {
   const gameRef = useRef<Game | null>(null);
   const soundRef = useRef<Sound | null>(null);
   const [phase, setPhase] = useState<Phase>("intro");
+  const phaseRef = useRef(phase);
+  phaseRef.current = phase;
+  const adPaused = useRef(false);
   const [hud, setHud] = useState<Hud>(EMPTY_HUD);
   const [muted, setMuted] = useState(false);
   const [toast, setToast] = useState<{ id: number; text: string; bad?: boolean } | null>(null);
+  const [touch, setTouch] = useState(false);
+  const [knob, setKnob] = useState<{ x: number; y: number; dx: number; dy: number } | null>(null);
+  const stick = useRef<{ id: number; x: number; y: number } | null>(null);
   const [icons, setIcons] = useState<{ nut: string; gold: string; diamond: string } | null>(null);
 
   if (!gameRef.current) gameRef.current = new Game((e) => onEvent.current(e));
@@ -236,6 +256,25 @@ export default function SquirrelTree({ chart = true }: { chart?: boolean }) {
                     : t[e.type as "miss" | "granny" | "safe" | "crow" | "steal" | "boss" | "glide" | "landed"];
     setToast({ id: performance.now(), text, bad: ["miss", "granny", "crow", "steal", "hurt"].includes(e.type) });
   };
+
+  useEffect(() => setTouch(matchMedia("(pointer: coarse)").matches), []);
+
+  // GamePix pauses and mutes the game around its ads (both handlers may be called twice).
+  useEffect(() => {
+    const gp = gamePix();
+    gp?.events.on("pause", () => {
+      soundRef.current?.pause();
+      if (phaseRef.current !== "play") return;
+      adPaused.current = true;
+      setPhase("paused");
+    });
+    gp?.events.on("resume", () => {
+      soundRef.current?.resume();
+      if (!adPaused.current) return;
+      adPaused.current = false;
+      setPhase("play");
+    });
+  }, []);
 
   // The HUD's nut icons are the game's own sprites (canvas only exists in the browser).
   useEffect(() => {
@@ -296,7 +335,9 @@ export default function SquirrelTree({ chart = true }: { chart?: boolean }) {
     return () => cancelAnimationFrame(raf);
   }, [phase]);
 
-  const play = () => {
+  const play = async () => {
+    // GamePix build: an ad break between runs (the SDK pauses and resumes around it).
+    if (phase === "won" || phase === "caught") await gamePix()?.ads.interstitial().catch(() => {});
     // Audio may only start from a user gesture, so the engine is born here.
     if (!soundRef.current) {
       soundRef.current = new Sound();
@@ -317,6 +358,40 @@ export default function SquirrelTree({ chart = true }: { chart?: boolean }) {
     setPhase("play");
     stageRef.current?.focus({ preventScroll: true });
     stageRef.current?.scrollIntoView({ block: "center", behavior: "smooth" });
+  };
+
+  // Touch: a floating stick wherever the left half is touched (8 directions), a tap on the right half catches.
+  const onPointer = (e: PointerEvent<HTMLDivElement>, kind: "down" | "move" | "up") => {
+    if (e.pointerType !== "touch" || phase !== "play") return;
+    const game = gameRef.current!;
+    const keys = game.keys;
+    const r = e.currentTarget.getBoundingClientRect();
+    if (kind === "down") {
+      setTouch(true);
+      if (e.clientX - r.left > r.width / 2) return game.action();
+      e.currentTarget.setPointerCapture(e.pointerId);
+      stick.current = { id: e.pointerId, x: e.clientX, y: e.clientY };
+      setKnob({ x: e.clientX - r.left, y: e.clientY - r.top, dx: 0, dy: 0 });
+      return;
+    }
+    const s = stick.current;
+    if (!s || s.id !== e.pointerId) return;
+    if (kind === "up") {
+      stick.current = null;
+      setKnob(null);
+      keys.up = keys.down = keys.left = keys.right = false;
+      return;
+    }
+    const dx = e.clientX - s.x;
+    const dy = e.clientY - s.y;
+    const len = Math.hypot(dx, dy);
+    const on = (d: number) => d > r.width * 0.02 && d > len * 0.38; // 0.38 ≈ sin 22.5°: diagonals count
+    keys.right = on(dx);
+    keys.left = on(-dx);
+    keys.down = on(dy);
+    keys.up = on(-dy);
+    const k = Math.min(1, 26 / (len || 1)); // the knob stays inside the 88 px ring
+    setKnob((v) => v && { ...v, dx: dx * k, dy: dy * k });
   };
 
   const onKey = (e: KeyboardEvent, down: boolean) => {
@@ -344,6 +419,16 @@ export default function SquirrelTree({ chart = true }: { chart?: boolean }) {
 
   return (
     <>
+      {/* Touch input covers the stage and, held upright, the pad under it: left half steers, right half catches. */}
+      <div
+        className="relative"
+        onPointerDown={(e) => onPointer(e, "down")}
+        onPointerMove={(e) => onPointer(e, "move")}
+        onPointerUp={(e) => onPointer(e, "up")}
+        onPointerCancel={(e) => onPointer(e, "up")}
+        // While playing, a finger steers the squirrel instead of scrolling the page.
+        style={{ touchAction: phase === "play" ? "none" : undefined }}
+      >
       {/* Same 16:9 frame as the other demos' Stage; text sizes in cqw scale with it. */}
       <div
         ref={stageRef}
@@ -435,12 +520,12 @@ export default function SquirrelTree({ chart = true }: { chart?: boolean }) {
                       className="inline-block bg-[#2a1608] px-[0.9em] pb-[0.35em] pt-[0.2em] leading-none"
                       style={{ boxShadow: `inset 0 calc(var(--o) * -2) 0 #120903, 0 0 0 var(--o) ${ORANGE}, 0 0 0 calc(var(--o) * 2) #000, 0 calc(var(--o) * 3) 0 calc(var(--o) * 1) #000` }}
                     >
-                      {t.goSpace}
+                      {touch ? t.touchCatch : t.goSpace}
                     </span>
                   ) : hud.stage === "glide" ? (
-                    t.goGlide
+                    touch ? t.touchGlide : t.goGlide
                   ) : (
-                    t.goMove
+                    touch ? t.touchMove : t.goMove
                   )}
                 </div>
               )}
@@ -489,11 +574,11 @@ export default function SquirrelTree({ chart = true }: { chart?: boolean }) {
                       {t.title}
                     </h2>
                     {t.intro.map((line) => (
-                      <p key={line} className="mt-[0.6em] opacity-90 leading-snug">
+                      <p key={line} className="mt-[0.6em] opacity-90 leading-snug [@container(max-width:560px)]:hidden">
                         {line}
                       </p>
                     ))}
-                    <p className="mt-[0.6em] opacity-60">{t.keyboard}</p>
+                    <p className="mt-[0.6em] opacity-60">{touch ? t.touchKeys : t.keyboard}</p>
                   </>
                 )}
                 {phase === "paused" && (
@@ -541,6 +626,29 @@ export default function SquirrelTree({ chart = true }: { chart?: boolean }) {
             </div>
           )}
         </div>
+      </div>
+      {touch && (
+        // Upright phones: a Game Boy style pad under the 16:9 stage.
+        <div className={`${pixel.className} hidden h-[38svh] select-none gap-3 p-3 text-[15px] portrait:flex`}>
+          <div className="flex flex-1 items-center justify-center rounded-2xl border-2 border-dashed border-white/30 text-center" style={INK}>
+            {t.touchPad}
+          </div>
+          <div className="flex flex-1 items-center justify-center">
+            <div className="flex aspect-square w-[80%] items-center justify-center rounded-full bg-[#2a1608] text-[1.3em]" style={{ ...INK, boxShadow: `0 0 0 3px ${ORANGE}, 0 0 0 6px #000, 0 6px 0 6px #000` }}>
+              {t.touchCatch}
+            </div>
+          </div>
+        </div>
+      )}
+      {knob && (
+        <div className="pointer-events-none absolute" style={{ left: knob.x, top: knob.y }}>
+          <div className="absolute h-[88px] w-[88px] -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white/50 bg-black/20" />
+          <div
+            className="absolute h-[36px] w-[36px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-[#ff9a2e]/80"
+            style={{ left: knob.dx, top: knob.dy }}
+          />
+        </div>
+      )}
       </div>
       {chart && phase === "won" && <SqDistribution value={hud.time / 60} />}
     </>
