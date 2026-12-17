@@ -12,7 +12,7 @@ draft: false
 
 Remember those keychain pets you had to keep alive under your desk at school? **Pofu** is my take on that feeling for the iPhone Home Screen. There's no app to open; the whole game lives in the widget. You feed it, play with it and clean up after it. Forget it for a day and it leaves.
 
-[GitHub](https://github.com/OSMANSAKIR/pofu)
+[Source code and setup on GitHub](https://github.com/OSMANSAKIR/pofu)
 
 <video controls width="1440" height="1080" poster="/projects/pofu-promo-poster.jpg">
   <source src="/projects/pofu-promo-4x3.mp4" type="video/mp4">
@@ -46,6 +46,12 @@ Every new egg hatches a Pofu you haven't met yet: Pofu, Mofu, Lofu, Tofu, Bofu, 
 
 ![Large widget in light and dark mode](/projects/pofu-boyutlar.png)
 
+# Get it
+
+1. You need iOS 26.4 or later on your iPhone or iPad and the latest Claude app. Widgets are currently in beta on the Pro, Max and Ultra plans.
+2. Give Claude the **widget.js** and **widget.json** files from [GitHub](https://github.com/OSMANSAKIR/pofu) and ask: "Make this my Home Screen widget."
+3. Add Claude's "Widgets" widget to your Home Screen and choose Pofu.
+
 # Technical
 
 Pofu runs as a Claude Home Screen widget (iOS 26.4 and later). The widget is a few hundred lines of JavaScript, and the app draws it with SwiftUI. I built the project with the help of Claude Code.
@@ -66,5 +72,5 @@ Pofu runs as a Claude Home Screen widget (iOS 26.4 and later). The widget is a f
 
 ## Release
 
-- GitHub
+- [GitHub](https://github.com/OSMANSAKIR/pofu)
 - Open source under the MIT license

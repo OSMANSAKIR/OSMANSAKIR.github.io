@@ -12,7 +12,7 @@ draft: false
 
 Okulda sıranın altında hayatta tutmaya çalıştığımız o anahtarlık oyuncaklarını hatırlıyor musunuz? **Pofu**, o hissi iPhone ana ekranına taşıdığım bir cep hayvanı. Açılacak bir uygulaması yok; oyunun tamamı widget'ın içinde. Besliyorsun, oynuyorsun, temizliyorsun. Bir gün unutursan çekip gidiyor.
 
-[GitHub](https://github.com/OSMANSAKIR/pofu)
+[GitHub'da kaynak kod ve kurulum](https://github.com/OSMANSAKIR/pofu)
 
 <video controls width="1440" height="1080" poster="/projects/pofu-promo-poster.jpg">
   <source src="/projects/pofu-promo-4x3.mp4" type="video/mp4">
@@ -46,6 +46,12 @@ Her yeni yumurtadan henüz tanışmadığın bir Pofu çıkıyor: Pofu, Mofu, Lo
 
 ![Büyük widget, açık ve koyu tema](/projects/pofu-boyutlar.png)
 
+# Kurulum
+
+1. iPhone ya da iPad'inde iOS 26.4 veya üstü ve Claude uygulamasının en yeni sürümü olmalı. Widget'lar şu an Pro, Max ve Ultra planlarında beta olarak açık.
+2. [GitHub'daki](https://github.com/OSMANSAKIR/pofu) **widget.js** ve **widget.json** dosyalarını Claude'a ver ve "Bunu ana ekran widget'ım yap" de.
+3. Ana ekranına Claude'un "Widgets" widget'ını ekle ve Pofu'yu seç.
+
 # Teknik
 
 Pofu, Claude uygulamasının ana ekran widget'ı olarak çalışıyor (iOS 26.4 ve üstü). Widget birkaç yüz satırlık JavaScript ile yazılıyor, uygulama da onu SwiftUI ile ekrana çiziyor. Projeyi Claude Code yardımıyla geliştirdim.
@@ -66,5 +72,5 @@ Pofu, Claude uygulamasının ana ekran widget'ı olarak çalışıyor (iOS 26.4 
 
 ## Yayın
 
-- GitHub
+- [GitHub](https://github.com/OSMANSAKIR/pofu)
 - MIT lisansıyla açık kaynak
